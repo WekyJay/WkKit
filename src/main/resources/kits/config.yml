@@ -1,0 +1,64 @@
+Setting:
+   # 不带参数 /kit 默认打开的菜单ID
+   DefaultMenu: JiuJiuKitTest
+   # 是否开启模拟菜单的Get指令使用
+   UseCommandGet: true
+   # 是否开启礼包上线提示领取
+   OnlineReminder: true
+   CheckUpdate: false
+   Language: 'zh_CN'
+   DeBug: false
+Default:
+   # 默认礼包展示名
+   Name: '§6Server Kit'
+   # 默认领取次数(-1为不限次数)
+   Time: 1
+   # 默认冷却时间
+   Delay: 60
+   # 默认礼包的展示
+   Icon: 'CHEST'
+   # 自动穿戴装备
+   AutoEquipment: true
+   # 上次重置插件或关闭插件的时间
+   ShutDate: 'None'
+   # 防崩服刷新礼包检查时间,单位：分钟/次(0为不开启)
+   AntiShutDown: 5
+GUI:
+   # 全部领取材质
+   GetAllMaterial: 'Default'
+   GetAll-CustomModelId: 10004
+   # 翻页材质
+   TurnPageMaterial: 'SLIME_BALL'
+   TurnPrePage-CustomModelId: 10000 # 上一页CustomModelId
+   TurnNextPage-CustomModelId: 10001 # 下一页CustomModelId
+   # 菜单栏材质
+   MenuMaterial: 'Default'
+   Menu-CustomModelId: 20003
+   # 领取礼包后关闭GUI
+   ClickClose: true
+KitCode:
+   # CDK密钥(不要随意改动)
+   Key: 'none'
+Storage:
+   # 存储方式：SQLITE（单服默认）、MYSQL（多服共享）；YAML 兼容模式会一次导入 SQLite，以后从数据库读写
+   Type: 'SQLITE'
+MySQL:
+   # 兼容旧配置：设为 true 时优先使用 MySQL；新配置请使用 Storage.Type
+   Enable: false
+   # 数据库名字
+   databasename: 'name'
+   # 用户名
+   username: 'user'
+   # 密码
+   password: 'pw'
+   # 端口
+   port: '3306'
+   # 主机IP
+   ip: 'localhost'
+   # 是否使用SSL
+   useSSL: false
+   # 数据库表前缀
+   tablePrefix: 'wkkit_'
+Cache:
+   Enable: true
+   PlayerReciveKit: true

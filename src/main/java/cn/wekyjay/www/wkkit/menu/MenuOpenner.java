@@ -11,7 +11,7 @@ import cn.wekyjay.www.wkkit.tool.CronManager;
 import cn.wekyjay.www.wkkit.tool.MessageManager;
 import cn.wekyjay.www.wkkit.tool.WKTool;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -72,7 +72,7 @@ public class MenuOpenner {
 				
 				try {
 					// 如果状态为true，说明已经可以领取，不需要进行时间判断
-					if("true".equalsIgnoreCase(lastTimeStr)) {
+					if("true".equalsIgnoreCase(lastTimeStr) || "false".equalsIgnoreCase(lastTimeStr)) {
 						return;
 					}
 					
@@ -86,12 +86,8 @@ public class MenuOpenner {
 							PlayersKitRefreshEvent.callEvent(p, kit); // 回调
 							
 							// 更新礼包状态
-							if(WkKit.getPlayerData() instanceof PlayerData_MySQL) {
-								((PlayerData_MySQL) WkKit.getPlayerData()).setKitDataOfLock(playername, kitName, "true");
-							} else {
-								WkKit.getPlayerData().setKitData(playername, kitName, "true");
-							}
-							
+							WkKit.getPlayerData().setKitData(playername,kitName,"true");
+
 							MessageManager.infoDeBug("已刷新礼包：" + kitName);
 						}
 					} else {
@@ -156,9 +152,9 @@ public class MenuOpenner {
 						meta.setLore(list);
 						meta.setDisplayName(kit.getDisplayName());
 						item.setItemMeta(meta);
-						ReadWriteNBT nbt = de.tr7zw.changeme.nbtapi.NBT.itemStackToNBT(item);
+						ReadWriteNBT nbt = city.jiujiu.tool.internal.nbtapi.NBT.itemStackToNBT(item);
 						nbt.removeKey("wkkit"); // 标记为不可领取
-						inv.setItem(num, de.tr7zw.changeme.nbtapi.NBT.itemStackFromNBT(nbt));
+						inv.setItem(num, city.jiujiu.tool.internal.nbtapi.NBT.itemStackFromNBT(nbt));
 					}
 				}else {
 					ItemStack is = new ItemStack(Material.getMaterial(id));
@@ -176,9 +172,9 @@ public class MenuOpenner {
 							is.setItemMeta(meta);
 						}
 						// 设置NBT
-						ReadWriteNBT nbt = de.tr7zw.changeme.nbtapi.NBT.itemStackToNBT(is);
-						nbt.setString("wkkit", kitname);
-						inv.setItem(num, de.tr7zw.changeme.nbtapi.NBT.itemStackFromNBT(nbt));
+						ReadWriteNBT nbt = city.jiujiu.tool.internal.nbtapi.NBT.itemStackToNBT(is);
+						city.jiujiu.tool.internal.nbtapi.NBT.modify(is, tag -> {tag.setString("wkkit", kitname);});
+						inv.setItem(num, is.clone());
 					}
 				}
 				
@@ -250,9 +246,9 @@ public class MenuOpenner {
 						meta.setLore(list);
 						meta.setDisplayName(kit.getDisplayName());
 						item.setItemMeta(meta);
-						ReadWriteNBT nbt = de.tr7zw.changeme.nbtapi.NBT.itemStackToNBT(item);
+						ReadWriteNBT nbt = city.jiujiu.tool.internal.nbtapi.NBT.itemStackToNBT(item);
 						nbt.removeKey("wkkit"); // 标记为不可领取
-						inv.setItem(num, de.tr7zw.changeme.nbtapi.NBT.itemStackFromNBT(nbt));
+						inv.setItem(num, city.jiujiu.tool.internal.nbtapi.NBT.itemStackFromNBT(nbt));
 					}
 			}else {
 				ItemStack is = Kit.getKit(kitname).getKitItem();
@@ -268,9 +264,9 @@ public class MenuOpenner {
 						meta.setLore(list);
 						is.setItemMeta(meta);
 					}
-					ReadWriteNBT nbt = de.tr7zw.changeme.nbtapi.NBT.itemStackToNBT(is);
-					nbt.setString("wkkit", kitname);
-					inv.setItem(num, de.tr7zw.changeme.nbtapi.NBT.itemStackFromNBT(nbt));
+					ReadWriteNBT nbt = city.jiujiu.tool.internal.nbtapi.NBT.itemStackToNBT(is);
+					city.jiujiu.tool.internal.nbtapi.NBT.modify(is, tag -> {tag.setString("wkkit", kitname);});
+					inv.setItem(num, is.clone());
 				}
 			}
 		}

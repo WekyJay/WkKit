@@ -45,10 +45,10 @@ public class KitInfo implements Listener{
 		
 		//创建GUI
 		kitnum = itemlist.length;
-		guisize = ((kitnum / 10) + 1) * 9;
+		guisize = Math.max(9, Math.min(54, ((kitnum + 8) / 9) * 9));
 		
 		Inventory inv = Bukkit.createInventory(new KitPreviewHolder(), guisize, kit.getDisplayName());
-		for(int i = 0;i < kitnum; i++) {
+		for(int i = 0;i < Math.min(kitnum,54); i++) {
 			inv.setItem(inv.firstEmpty(),itemlist[i]);
 		}
 		p.openInventory(inv);

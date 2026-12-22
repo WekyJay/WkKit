@@ -111,3 +111,11 @@ buildNumber.properties
 
 # Common working directory
 run/
+.gradle/
+build/
+*.packaging-draft
+libraries/source-input/
+libraries/MythicMobs-API.jar
+!gradle/wrapper/gradle-wrapper.jar
+!libraries/VaultAPI-1.7.1.jar
+!libraries/PlugManX-3.2.1.jar

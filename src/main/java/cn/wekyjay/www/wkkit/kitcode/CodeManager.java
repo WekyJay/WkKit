@@ -21,7 +21,7 @@ public class CodeManager {
 	}
 
 	public static void checkPassWord() {
-		String value = WkKit.getWkKit().getConfig().getString("KitCode.Key");
+		String value = WkKit.getWkKit().getKitConfig().getString("KitCode.Key");
 		String pattern = "^(?=.*[a-zA-Z])(?=.*\\d).+$";
 		if(!(value != null && WKTool.ismatche(value, pattern) && value.length() > 6 && value.length() < 18)) {
 			char charr[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".toCharArray();
@@ -31,8 +31,8 @@ public class CodeManager {
 				sb.append(charr[r.nextInt(charr.length)]);
 			}
 			password = sb.toString();
-			WkKit.getWkKit().getConfig().set("KitCode.Key", sb.toString());
-			WkKit.getWkKit().saveConfig();
+			WkKit.getWkKit().getKitConfig().set("KitCode.Key", sb.toString());
+			WkKit.getWkKit().saveKitConfig();
 			MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("AUTO_GENERATE_KEY"));
 		}else {
 			password = value;

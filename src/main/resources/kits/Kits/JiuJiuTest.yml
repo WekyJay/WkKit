@@ -1,0 +1,46 @@
+# 本机测试服专用礼包；只发少量原版物品，不改货币、权限或正式玩法进度。
+# Times：-1不限次数，0禁止，正数为总次数；Delay为秒；DoCron按服务端时区计算。
+jj_test_once:
+  Name: '§6一次性测试礼包'
+  Icon: CHEST
+  Times: 1
+  Delay: 0
+  Lore: ['§7每人一次，苹果 1 个', '§e左键领取，右键预览']
+  Item: ['{id:"minecraft:apple",count:1}']
+jj_test_delay:
+  Name: '§b冷却测试礼包'
+  Icon: CLOCK
+  Times: -1
+  Delay: 10
+  Lore: ['§7间隔10秒，面包 1 个']
+  Item: ['{id:"minecraft:bread",count:1}']
+jj_test_three:
+  Name: '§d次数测试礼包'
+  Icon: BOOK
+  Times: 3
+  Delay: 0
+  Lore: ['§7每人总共3次，每次纸 1 张']
+  Item: ['{id:"minecraft:paper",count:1}']
+jj_test_permission:
+  Name: '§c权限测试礼包'
+  Icon: BARRIER
+  Permission: jiujiutool.kit.test.locked
+  Times: -1
+  Delay: 0
+  Lore: ['§7普通玩家未获授权时应拒绝', '§7OP默认拥有权限，不能用OP判断拒绝分支']
+  Item: ['{id:"minecraft:stick",count:1}']
+jj_test_cron:
+  Name: '§a定时刷新测试礼包'
+  Icon: COMPASS
+  Times: -1
+  DoCron: '0/10 * * * * ?'
+  Lore: ['§7每个整10秒可领一次，小麦种子 1 个']
+  Item: ['{id:"minecraft:wheat_seeds",count:1}']
+jj_test_wait:
+  Name: '§e首次等待测试礼包'
+  Icon: FEATHER
+  Times: 1
+  Delay: 10
+  NoRefreshFirst: true
+  Lore: ['§7首次操作开始等待10秒，再领取一次羽毛', '§7重新登录不会重置已保存的等待']
+  Item: ['{id:"minecraft:feather",count:1}']

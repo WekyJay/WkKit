@@ -6,6 +6,8 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 
@@ -17,8 +19,8 @@ public class LangConfigLoader {
 	 * 加载文件夹中的配置文件
 	 */
 	public static void loadConfig() {
-		String path = WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Language";
-		String lang = WkKit.getWkKit().getConfig().getString("Setting.Language");
+		String path = WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Language";
+		String lang = WkKit.getWkKit().getKitConfig().getString("Setting.Language");
 		if(lang.equals("none")) {
 			Locale locale = Locale.getDefault();
 			String language = locale.getLanguage();
@@ -29,8 +31,8 @@ public class LangConfigLoader {
 			else if ("ja".equals(language) && "JP".equals(country)) lang = "ja_JP";
 			else if ("ko".equals(language) && "KR".equals(country)) lang = "ko_KR";
 			else lang = "en_US";
-			WkKit.getWkKit().getConfig().set("Setting.Language", lang);
-			WkKit.getWkKit().saveConfig();
+			WkKit.getWkKit().getKitConfig().set("Setting.Language", lang);
+			WkKit.getWkKit().saveKitConfig();
 		}
 		File[] ff = new File(path).listFiles();
 		boolean found = false;
@@ -52,6 +54,10 @@ public class LangConfigLoader {
 				}
 			 }
 		 }
+        // New localization keys also work with existing language files, without rewriting custom messages.
+        try (var stream=WkKit.getWkKit().getResource("kits/Language/zh_CN.yml")) {
+            if(stream!=null && langConfig!=null) langConfig.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(stream,StandardCharsets.UTF_8)));
+        } catch(java.io.IOException e) {WkKit.getWkKit().getLogger().warning("语言默认配置读取失败");}
 	}
 	/**
 	 * 重载配置
@@ -68,7 +74,7 @@ public class LangConfigLoader {
 	}
 	
 	public static String getString(String path) {
-		if (langConfig == null) return "Lang missing: " + path;
+		if (langConfig == null) return "语言未加载：" + path;
 		if(LangConfigLoader.contains(path)) {
 			return ChatColor.translateAlternateColorCodes('&',langConfig.getString(path));
 		}

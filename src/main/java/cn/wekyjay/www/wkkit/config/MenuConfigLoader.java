@@ -13,17 +13,18 @@ import java.io.IOException;
 import java.util.*;
 
 public class MenuConfigLoader{
-	public static List<File> filelist = new ArrayList<>();
-	public static Map<String, FileConfiguration> map = new HashMap<>();
+	public static List<File> filelist = new java.util.concurrent.CopyOnWriteArrayList<>();
+	public static Map<String, FileConfiguration> map = new java.util.concurrent.ConcurrentHashMap<>();
 
 	/**
 	 * 加载文件夹中的配置文件
 	 * @param
 	 */
 	public static void loadConfig() {
-		String path = WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Menus";
+		String path = WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Menus";
 		File[] ff = new File(path).listFiles();
-		for(File fs : ff) {
+		if(ff==null) return;
+        for(File fs : ff) {
 			if(fs.isFile() && fs.getName().endsWith(".yml")) {
 				filelist.add(fs);
 				map.put(fs.getName(),YamlConfiguration.loadConfiguration(fs));
@@ -84,7 +85,7 @@ public class MenuConfigLoader{
 	 * @return List<String>
 	 */
 	public static List<String> getMenus() {
-		List<String> list = new ArrayList<>();
+		List<String> list = new java.util.concurrent.CopyOnWriteArrayList<>();
 		for(File fl : filelist) {
 			Set<String> set = map.get(fl.getName()).getKeys(false);
 			for(String key : set) {
@@ -101,7 +102,7 @@ public class MenuConfigLoader{
 	 * @return 数字类型
 	 */
 	public static int checkRepeatMenus() {
-		List<String> list = new ArrayList<>();
+		List<String> list = new java.util.concurrent.CopyOnWriteArrayList<>();
 		int num = 0;
 		for(File fl : filelist) {
 			Set<String> set = map.get(fl.getName()).getKeys(false);
@@ -170,7 +171,7 @@ public class MenuConfigLoader{
 		getConfigWithPath(path).set(path, value);
 	}
 	public static void save(String filename) throws IOException {
-		String path = WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Menus"+ File.separator + filename;
+		String path = WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Menus"+ File.separator + filename;
 		getConfig(filename).save(new File(path));
 	}
 }

@@ -1,7 +1,7 @@
 package cn.wekyjay.www.wkkit.tool.items;
 
 import cn.wekyjay.www.wkkit.tool.WKTool;
-import de.tr7zw.changeme.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
 import org.bukkit.inventory.ItemStack;
 
 public enum GlassPane {

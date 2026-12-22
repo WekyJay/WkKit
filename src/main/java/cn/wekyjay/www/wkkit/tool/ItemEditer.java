@@ -1,7 +1,7 @@
 package cn.wekyjay.www.wkkit.tool;
 
-import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.inventory.ItemStack;
@@ -81,11 +81,11 @@ public class ItemEditer {
 	 */
 	public static boolean hasWkKitTag(ItemStack item) {
         return item != null && item.getType() != org.bukkit.Material.AIR
-                && NBT.get(item, (java.util.function.Function<de.tr7zw.changeme.nbtapi.iface.ReadableItemNBT, Boolean>) nbt -> nbt.hasTag("wkkit"));
+                && NBT.get(item, (java.util.function.Function<city.jiujiu.tool.internal.nbtapi.iface.ReadableItemNBT, Boolean>) nbt -> nbt.hasTag("wkkit"));
     }
 
     public static String getWkKitTagValue(ItemStack item) {
         if (!hasWkKitTag(item)) return null;
-        return NBT.get(item, (java.util.function.Function<de.tr7zw.changeme.nbtapi.iface.ReadableItemNBT, String>) nbt -> nbt.getString("wkkit"));
+        return NBT.get(item, (java.util.function.Function<city.jiujiu.tool.internal.nbtapi.iface.ReadableItemNBT, String>) nbt -> nbt.getString("wkkit"));
     }
 }

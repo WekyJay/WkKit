@@ -1,291 +1,145 @@
 package cn.wekyjay.www.wkkit;
 
-
-import cn.handyplus.lib.adapter.HandySchedulerUtil;
-import cn.wekyjay.www.wkkit.command.KitInfo;
-import cn.wekyjay.www.wkkit.command.TabCompleter;
-import cn.wekyjay.www.wkkit.config.ConfigManager;
-import cn.wekyjay.www.wkkit.config.LangConfigLoader;
-import cn.wekyjay.www.wkkit.data.cdkdata.CdkData;
-import cn.wekyjay.www.wkkit.data.cdkdata.CdkData_MySQL;
-import cn.wekyjay.www.wkkit.data.cdkdata.CdkData_Yaml;
+import city.jiujiu.tool.ToolPlugin;
+import city.jiujiu.tool.kit.TaskScheduler;
+import city.jiujiu.tool.kit.PlayerSnapshot;
+import city.jiujiu.tool.kit.PlayerOperations;
+import city.jiujiu.tool.kit.OperationStore;
+import city.jiujiu.tool.kit.BackendCommands;
+import cn.wekyjay.www.wkkit.command.*;
+import cn.wekyjay.www.wkkit.config.*;
 import cn.wekyjay.www.wkkit.data.YamlSaveQueue;
-import cn.wekyjay.www.wkkit.data.playerdata.PlayerData;
-import cn.wekyjay.www.wkkit.data.playerdata.PlayerData_MySQL;
-import cn.wekyjay.www.wkkit.data.playerdata.PlayerData_Yaml;
-import cn.wekyjay.www.wkkit.edit.EditGUI;
-import cn.wekyjay.www.wkkit.edit.EditKit;
-import cn.wekyjay.www.wkkit.hook.Metrics;
-import cn.wekyjay.www.wkkit.hook.MythicMobsHooker;
-import cn.wekyjay.www.wkkit.hook.PapiHooker;
-import cn.wekyjay.www.wkkit.hook.VaultHooker;
-import cn.wekyjay.www.wkkit.kit.Kit;
+import cn.wekyjay.www.wkkit.data.playerdata.*;
+import cn.wekyjay.www.wkkit.data.cdkdata.*;
+import cn.wekyjay.www.wkkit.edit.*;
+import cn.wekyjay.www.wkkit.hook.*;
 import cn.wekyjay.www.wkkit.kitcode.CodeManager;
 import cn.wekyjay.www.wkkit.listeners.*;
-import cn.wekyjay.www.wkkit.menu.MenuManager;
 import cn.wekyjay.www.wkkit.mysql.MySQLManager;
-import cn.wekyjay.www.wkkit.tool.*;
-import cn.wekyjay.www.wkkit.util.ExceptionHandler;
+import cn.wekyjay.www.wkkit.tool.KitCache;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.file.*;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.event.HandlerList;
+import java.io.*;
+import java.nio.file.*;
 
-import java.io.File;
-import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-
-public class WkKit extends JavaPlugin {
-
-    /*声明静态属性*/
-    public static File playerConfigFile;
-    public static File playerMailConfigFile;
-    public static File CDKConfigFile;
-    public static File msgConfigFile;
-    public static File menuFile;
-    public static File kitFile;
-    public static File langFile;
-    public static FileConfiguration playerConfig;
-    public static FileConfiguration playerMailConfig;
-    public static FileConfiguration CDKConfig;
-    private static PlayerData playerdata = null;
-    private static CdkData cdkdata = null;
-
-
-
-    // 初始化数据
-    public static PlayerData getPlayerData() {
-        if(MySQLManager.get().isReady()) {
-            return playerdata == null ? new PlayerData_MySQL() : playerdata;
-        }
-        return playerdata == null ? new PlayerData_Yaml() : playerdata;
+/** WkKit source facade hosted by JiuJiuTool; no second plugin is instantiated. */
+public final class WkKit extends ToolPlugin {
+    private static WkKit instance;
+    private FileConfiguration kitConfig;
+    private PlayerData playerData;
+    private CdkData cdkData;
+    private PapiHooker papi;
+    private volatile boolean kitReady;
+    private PlayerOperations operations;
+    private OperationStore operationStore;
+    private BackendCommands backend;
+    private city.jiujiu.tool.kit.HotReload hotReload;
+    public boolean reloading() { return hotReload!=null && hotReload.preparing(); }
+    public BackendCommands backend() { return backend; }
+    public PlayerOperations operations() { return operations; }
+    public OperationStore operationStore() { return operationStore; }
+    public void forPlayer(Player player,String action,Runnable work) {
+        if (!kitReady || operations==null) { player.sendMessage("§e礼包服务尚未就绪，请稍后重试。"); return; }
+        operations.execute(player,action,work);
     }
-    public static CdkData getCdkData() {
-        if(MySQLManager.get().isReady()) {
-            return cdkdata == null ? new CdkData_MySQL() : cdkdata;
-        }
-        return cdkdata == null ? new CdkData_Yaml() : cdkdata;
+    public static File playerConfigFile,playerMailConfigFile,CDKConfigFile,msgConfigFile,menuFile,kitFile,langFile;
+    public static FileConfiguration playerConfig,playerMailConfig,CDKConfig;
+    public static WkKit getWkKit() { return instance; }
+    public static WkKit getInstance() { return instance; }
+    public static PlayerData getPlayerData() { return instance.playerData; }
+    public static CdkData getCdkData() { return instance.cdkData; }
+    public File getKitDataFolder() { return new File(getDataFolder(),"kits"); }
+    public FileConfiguration getKitConfig() { return kitConfig; }
+    public boolean kitReady() { return kitReady; }
+    public void reloadKitConfig() { kitConfig=YamlConfiguration.loadConfiguration(new File(getKitDataFolder(),"config.yml")); }
+    public void saveKitConfig() { YamlSaveQueue.schedule(kitConfig,new File(getKitDataFolder(),"config.yml")); }
+    public void saveKitResource(String resource,boolean replace) {
+        String name=resource.replace('\\','/');
+        Path base=getKitDataFolder().toPath().toAbsolutePath().normalize(),target=base.resolve(name).normalize();
+        if (!target.startsWith(base)) throw new IllegalArgumentException("非法资源路径");
+        if (!replace && Files.exists(target)) return;
+        try (InputStream input=getResource("kits/"+name)) {
+            if (input==null) throw new IllegalArgumentException("缺少资源 "+name);
+            Files.createDirectories(target.getParent()); Files.copy(input,target,StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) { throw new IllegalStateException("无法保存礼包配置",e); }
     }
-
-
-    /*创建一个可调用本类的方法的Getter*/
-    private static WkKit wkkit;
-    public static WkKit getWkKit() {
-        return wkkit;
-    }
-    // 别名方法，兼容 v2 重构代码
-    public static WkKit getInstance() {
-        return wkkit;
-    }
-
-
-    /*插件启动标识*/
-    @Override
-    public void onEnable() {
-        wkkit = this;//为Getter赋值为本类
-        // 初始化FoliaLib适配
-        HandySchedulerUtil.init(this);
-        saveDefaultConfig();//初始化Config文件
-
-        reloadConfig();
-
-        //创建文件
-        playerConfigFile = new File(getDataFolder(),"player.yml");
-        playerMailConfigFile = new File(getDataFolder(),"maildata.yml");
-        CDKConfigFile = new File(getDataFolder(),"CDK.yml");
-
-
-        //检测是否存在不存在就创建一个
-        if(!playerConfigFile.exists()) {saveResource("player.yml", false);}
-        if(!playerMailConfigFile.exists()) {saveResource("maildata.yml", false);}
-        if(!CDKConfigFile.exists()) {saveResource("CDK.yml", false);}
-
-        //加载文件
-        playerConfig = YamlConfiguration.loadConfiguration(WkKit.playerConfigFile);
-        playerMailConfig = YamlConfiguration.loadConfiguration(WkKit.playerMailConfigFile);
-        CDKConfig = YamlConfiguration.loadConfiguration(WkKit.CDKConfigFile);
-
-
-        // 创建配置文件
-        String menupath = getDataFolder().getAbsolutePath() + File.separatorChar + "Menus";
-        String kitpath = getDataFolder().getAbsolutePath() + File.separatorChar + "Kits";
-        String langpath = getDataFolder().getAbsolutePath() + File.separatorChar + "Language";
-        menuFile = new File(menupath);
-        kitFile = new File(kitpath);
-        langFile = new File(langpath);
-
-        if(!menuFile.exists()) {
-            menuFile.mkdir();
-            saveResource("Menus" + File.separatorChar + "ExampleMenu.yml", false);
-        }
-        if(!langFile.exists()) {
-            saveResource("Language" + File.separatorChar + "zh_CN.yml", false);
-            saveResource("Language" + File.separatorChar + "zh_HK.yml", false);
-            saveResource("Language" + File.separatorChar + "zh_TW.yml", false);
-            saveResource("Language" + File.separatorChar + "en_US.yml", false);
-        }
-        if(!kitFile.exists()) {
-            kitFile.mkdir();
-            saveResource("Kits" + File.separatorChar + "ExampleKits.yml", false);
-        }
-
-        // 检查文件节点
-        ChackFiles cf = new ChackFiles();
-        cf.chack(this.getDataFolder());
-
-        // 读取文件
-        ConfigManager.loadConfig();
-        LangConfigLoader.loadConfig();
-
-
-        //指令&监听注册
-        Bukkit.getPluginCommand("wkkit").setExecutor(new KitCommand());//注册指令
-        Bukkit.getPluginCommand("wkkit").setTabCompleter(new TabCompleter());//补全指令
-        Bukkit.getPluginManager().registerEvents(new KitMailListener(),this);
-        Bukkit.getPluginManager().registerEvents(new DropKitListener(),this);
-        Bukkit.getPluginManager().registerEvents(new NewComerListener(),this);
-        Bukkit.getPluginManager().registerEvents(new KitReminderListener(),this);
-        Bukkit.getPluginManager().registerEvents(new KitInfo(),this);
-        Bukkit.getPluginManager().registerEvents(new KitMenuListener(),this);
-        Bukkit.getPluginManager().registerEvents(EditGUI.getEditGUI(),this);
-        Bukkit.getPluginManager().registerEvents(new EditKit(),this);
-
-        //插件检测
-        MessageManager.sendMessageWithPrefix("");
-        MessageManager.sendMessageWithPrefix(" __ __ __   ___   ___   ___   ___   ________  _________  ");
-        MessageManager.sendMessageWithPrefix("/_//_//_/\\ /___/\\/__/\\ /___/\\/__/\\ /_______/\\/________/\\ ");
-        MessageManager.sendMessageWithPrefix("\\:\\\\:\\\\:\\ \\\\::.\\ \\\\ \\ \\\\::.\\ \\\\ \\ \\\\__.::._\\/\\__.::.__\\/ ");
-        MessageManager.sendMessageWithPrefix(" \\:\\\\:\\\\:\\ \\\\:: \\/_) \\ \\\\:: \\/_) \\ \\  \\::\\ \\    \\::\\ \\   ");
-        MessageManager.sendMessageWithPrefix("  \\:\\\\:\\\\:\\ \\\\:. __  ( ( \\:. __  ( (  _\\::\\ \\__  \\::\\ \\  ");
-        MessageManager.sendMessageWithPrefix("   \\:\\\\:\\\\:\\ \\\\: \\ )  \\ \\ \\: \\ )  \\ \\/__\\::\\__/\\  \\::\\ \\ ");
-        MessageManager.sendMessageWithPrefix("    \\_______\\/ \\__\\/\\__\\/  \\__\\/\\__\\/\\________\\/   \\__\\/ ");
-        MessageManager.sendMessageWithPrefix("");
-        MessageManager.sendMessageWithPrefix("Version: "+ getDescription().getVersion() + " | Author: WekyJay | QQ Group: 945144520");
-        // MessageManager.sendMessageWithPrefix("§a特别鸣谢：§eBiulay Gentry §7(排名不分先后)");
-
-
-        if(Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            new PapiHooker(this).register();
-        }
-
-        if(Bukkit.getPluginManager().getPlugin("Vault") != null) {
-            new VaultHooker();
-        }
-
-        if(Bukkit.getPluginManager().getPlugin("MythicMobs") != null){
-            new MythicMobsHooker();
-        }
-
-        //bStats
-        int pluginId = 13579;
-        new Metrics(this, pluginId);
-
-        //Check Version
-        if(getConfig().contains("Setting.CheckUpdate") && getConfig().getBoolean("Setting.CheckUpdate")) {
-            HandySchedulerUtil.runTaskAsynchronously(ChackPluginVersion::new);
-        }
-
-        // 启动数据库
-        if(MySQLManager.isDatabaseConfigured()) {
-            HandySchedulerUtil.runTaskAsynchronously(()-> {
-                    MySQLManager.get().enableDatabase();
-                    if (MySQLManager.get().isReady()) {
-                        HandySchedulerUtil.runTask(() -> {
-                            ConfigManager.reloadKit();
-                            MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("KIT_NUM") + Kit.getKits().size());
-                            MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("MENU_NUM") + MenuManager.getInvs().size());
-                        });
-                        return;
-                    }
-                    MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("KIT_NUM") + Kit.getKits().size());
-                    MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("MENU_NUM") + MenuManager.getInvs().size());
-            });
-        }else {
-            MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("KIT_NUM") + Kit.getKits().size());
-            MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("MENU_NUM") + MenuManager.getInvs().size());
-        }
-
-
-        // 防崩服记录线程启用
-        this.enableAntiShutDown();
-
-        // 检查礼包密码
-        CodeManager.checkPassWord();
-
-        // 日志管理
-        KitCache.getCache();
-
-    }
-
-    public static boolean isFoliaServer() {
-        return HandySchedulerUtil.isFolia();
-    }
-
-    public static void runForPlayer(Player player, Runnable task, long delayTicks) {
-        Runnable onlineTask = () -> { if (player.isOnline()) task.run(); };
-        if (!isFoliaServer()) {
-            Bukkit.getScheduler().runTaskLater(wkkit, onlineTask, Math.max(1L, delayTicks));
-            return;
-        }
-        // Resolve Folia classes only on Folia; ordinary Bukkit servers do not provide them.
-        try {
-            Object scheduler = org.bukkit.entity.Entity.class.getMethod("getScheduler").invoke(player);
-            Class<?> schedulerType = Class.forName("io.papermc.paper.threadedregions.scheduler.EntityScheduler");
-            java.util.function.Consumer<Object> callback = ignored -> onlineTask.run();
-            schedulerType.getMethod("runDelayed", org.bukkit.plugin.Plugin.class,
-                    java.util.function.Consumer.class, Runnable.class, long.class)
-                    .invoke(scheduler, wkkit, callback, null, Math.max(1L, delayTicks));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Unable to schedule task on the Folia player thread", e);
-        }
-    }
-
-    /*插件关闭标识*/
-    @Override
-    public void onDisable() {
-        YamlSaveQueue.flush();
-        // 关闭数据库
-        if(MySQLManager.get().isReady()) {
-            MySQLManager.get().shutdown();
-            WkKit.getWkKit().getLogger().info(LangConfigLoader.getString("MYSQL_SHUTDOWN"));
-        }
-        try {
-            // 保存日志
-            KitCache cache = KitCache.getInitializedCache();
-            if (cache != null && getConfig().getBoolean("Cache.Enable")) cache.saveCache();
-            // 保存关服时间
-            File file = new File(WkKit.getWkKit().getDataFolder(),"config.yml");
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            YamlConfiguration fileYaml = YamlConfiguration.loadConfiguration(file);
-            fileYaml.set("Default.ShutDate", sdf.format(new Date()));
-            fileYaml.save(file);
-        } catch (IOException e) {
-            ExceptionHandler.handleIO("保存插件关闭时间到配置文件", e);
-        }
-       MessageManager.sendMessageWithPrefix(LangConfigLoader.getString("PLUGIN_UNINSTALL"));
-    }
-
-    /**
-     * 启用防崩服记录线程启用
-     */
-    public void enableAntiShutDown() {
-        if(this.getConfig().getInt("Default.AntiShutDown") == 0) return;
-        long ticks = 20L * this.getConfig().getInt("Default.AntiShutDown") * 60;
-        // 放入线程
-        HandySchedulerUtil.runTaskTimer(() -> {
-            File file = new File(WkKit.getWkKit().getDataFolder(), "config.yml");
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            YamlConfiguration fileYaml = YamlConfiguration.loadConfiguration(file);
-            fileYaml.set("Default.ShutDate", sdf.format(new Date()));
-            try {
-                fileYaml.save(file);
-            } catch (IOException e) {
-                ExceptionHandler.handleIO("定时保存防崩服记录", e);
+    @Override public void onEnable() {
+        instance=this; TaskScheduler.init(this); super.onEnable();
+        hotReload=new city.jiujiu.tool.kit.HotReload(this);
+        getServer().getPluginManager().registerEvents(hotReload,this);
+        // Paper creates BasicCommand wrappers after plugin enable during a cold start.
+        TaskScheduler.runTask(() -> {hotReload.install();city.jiujiu.tool.kit.HelpCleanup.refresh(this);});
+        saveKitResource("config.yml",false); reloadKitConfig();
+        for (String name:new String[]{"player.yml","maildata.yml","CDK.yml","Menus/ExampleMenu.yml","Kits/ExampleKits.yml","Menus/JiuJiuTest.yml","Kits/JiuJiuTest.yml","Language/zh_CN.yml","Language/zh_TW.yml","Language/zh_HK.yml","Language/en_US.yml","Language/ja_JP.yml","Language/ko_KR.yml"}) saveKitResource(name,false);
+        playerConfigFile=new File(getKitDataFolder(),"player.yml"); playerMailConfigFile=new File(getKitDataFolder(),"maildata.yml"); CDKConfigFile=new File(getKitDataFolder(),"CDK.yml");
+        playerConfig=YamlConfiguration.loadConfiguration(playerConfigFile); playerMailConfig=YamlConfiguration.loadConfiguration(playerMailConfigFile); CDKConfig=YamlConfiguration.loadConfiguration(CDKConfigFile);
+        menuFile=new File(getKitDataFolder(),"Menus"); kitFile=new File(getKitDataFolder(),"Kits"); langFile=new File(getKitDataFolder(),"Language");
+        if (kitConfig.getString("Setting.Language","none").equals("none")) { kitConfig.set("Setting.Language","zh_CN"); saveKitConfig(); }
+        LangConfigLoader.loadConfig(); ConfigManager.loadConfig();
+        playerData=new PlayerData_Yaml(); cdkData=new CdkData_Yaml();
+        var delegate=new KitCommand();
+        getCommand("wkkit").setExecutor((sender,command,label,args) -> {
+            if (!kitReady || reloading()) { sender.sendMessage("§e礼包服务正在初始化或重载，请稍后再试。"); return true; }
+            String[] arguments=args.length==0 && sender instanceof Player ? new String[]{"open",getKitConfig().getString("Setting.DefaultMenu","Menu1")} : args.length==0 ? new String[]{"help"} : args.clone();
+            Runnable execute=() -> delegate.onCommand(sender,command,label,arguments);
+            Runnable route=() -> {
+                if(reloading()) return;
+                if(backend.handle(sender,arguments)) return;
+                if(sender instanceof Player p) forPlayer(p,arguments[0].equalsIgnoreCase("get") && arguments.length>=2 ? "claim:"+arguments[1] : "command:"+arguments[0],execute); else execute.run();
+            };
+            if (sender instanceof Player p) runForPlayer(p,route,1); else route.run();
+            return true;
+        });
+        getCommand("wkkit").setTabCompleter(new cn.wekyjay.www.wkkit.command.TabCompleter());
+        for (org.bukkit.event.Listener listener:new org.bukkit.event.Listener[]{new KitMailListener(),new DropKitListener(),new city.jiujiu.tool.kit.SessionListener(),new city.jiujiu.tool.kit.EditorInput(),new KitInfo(),new KitMenuListener(),EditGUI.getEditGUI(),new EditKit()}) getServer().getPluginManager().registerEvents(listener,this);
+        if (Bukkit.getPluginManager().getPlugin("Vault")!=null) new VaultHooker();
+        if (Bukkit.getPluginManager().getPlugin("MythicMobs")!=null) new MythicMobsHooker();
+        CodeManager.checkPassWord(); KitCache.getCache();
+        TaskScheduler.runTaskAsynchronously(() -> {
+            if (MySQLManager.isDatabaseConfigured()) {
+                MySQLManager.get().enableDatabase();
+                if (!MySQLManager.get().isReady()) { getLogger().severe("礼包数据库启动失败；礼包服务保持关闭，不回退到另一份数据。"); return; }
+                cdkData=new CdkData_MySQL(); ConfigManager.reloadKit();
             }
-        }, 20, ticks);
-
+            try {
+                operationStore=new OperationStore(getKitConfig().getString("MySQL.tablePrefix","wkkit_"));
+                operationStore.initialize();
+            } catch(Exception e) { throw new IllegalStateException("礼包安全凭据初始化失败",e); }
+            var snapshots=new PlayerSnapshot(); playerData=snapshots;
+            operations=new PlayerOperations(snapshots,operationStore);
+            backend=new BackendCommands(this,operationStore);
+            try {backend.initializeKnown();}catch(Exception e) {throw new IllegalStateException("玩家身份索引初始化失败",e);}
+            kitReady=true;
+            TaskScheduler.runTask(() -> {
+                if(Bukkit.getPluginManager().getPlugin("PlaceholderAPI")!=null) { papi=new PapiHooker(this); papi.register(); }
+            });
+            getLogger().info("礼包服务初始化完成（测试候选）");
+        });
     }
-
+    public static boolean isFoliaServer() { return TaskScheduler.isFolia(); }
+    public static void runForPlayer(Player player,Runnable action,long ticks) { TaskScheduler.player(player,action,ticks); }
+    public void enableAntiShutDown() { /* durable storage replaces full-config heartbeat writes */ }
+    @Override public void onDisable() {
+        kitReady=false;
+        if(hotReload!=null) {hotReload.close();hotReload=null;}
+        city.jiujiu.tool.kit.HelpCleanup.remove(this);
+        if (papi!=null) { papi.unregister(); papi=null; }
+        HandlerList.unregisterAll((org.bukkit.plugin.Plugin)this); TaskScheduler.close(); YamlSaveQueue.flush();
+        KitCache.close(); city.jiujiu.tool.kit.EditorInput.close(); EditKit.PAGE_REQUESTS.clear();
+        cn.wekyjay.www.wkkit.edit.EditGUI.clear(); cn.wekyjay.www.wkkit.config.ConfigManager.clear();
+        playerConfig=null;playerMailConfig=null;CDKConfig=null;
+        if(operations!=null) operations.clear();
+        if(backend!=null) backend.clear();
+        VaultHooker.clear();
+        if (MySQLManager.get().isReady()) MySQLManager.get().shutdown();
+        else MySQLManager.get().stopParser();
+        // DriverManager lives outside the plugin loader. Closing the pool alone does not remove drivers.
+        java.sql.DriverManager.drivers().filter(d -> d.getClass().getClassLoader()==getClass().getClassLoader()).forEach(d -> {
+            try {java.sql.DriverManager.deregisterDriver(d);} catch(java.sql.SQLException e) {getLogger().warning("JDBC驱动清理失败："+e.getMessage());}
+        });
+        operations=null;backend=null;playerData=null;cdkData=null;operationStore=null;
+        super.onDisable(); instance=null;
+    }
 }

@@ -20,50 +20,9 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public class KitGive {
-	static WkKit wk = WkKit.getWkKit();// 调用主类实例		
+	private final WkKit wk = WkKit.getWkKit();
 
-	public Boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-		if(args.length < 3) {
-			sender.sendMessage(LangConfigLoader.getStringWithPrefix("Commands.give", ChatColor.GREEN));
-			return true;
-		}
-		Player p = null;
-		String kitName = args[1];
-		Kit kit = Kit.getKit(kitName);
-		// 判断礼包是否存在
-		if(kit == null) {
-			sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_CREATE_NONEXIST", ChatColor.RED));
-			return true;
-		}
-		if(args[2].equalsIgnoreCase("@Me")) {
-			p = (Player)sender;
-		} else {
-			// 寻找玩家
-			String player_name = args[2];
-			OfflinePlayer result_player = Arrays.stream(Bukkit.getOfflinePlayers())
-					.filter(offlinePlayer -> Objects.equals(offlinePlayer.getName(), player_name))
-					.findFirst().orElse(null);
-			// 判断玩家是否存在
-			if(result_player == null) {
-				sender.sendMessage(LangConfigLoader.getStringWithPrefix("NO_PLAYER", ChatColor.RED));
-				return true;
-			}
-			// 玩家不在线则发送至邮箱
-			if (!result_player.isOnline()){
-				sendToMail(player_name,kit);
-				// 提示发送成功
-				sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_SEND_ALL", ChatColor.GREEN));
-				return true;
-			}else {
-				p = result_player.getPlayer();
-			}
-
-		}
-
-		this.ExcutionMode(sender,p, kit, args.length>=4?args[3]:"1");
-		return true;
-		
-	}
+    public Boolean onCommand(CommandSender sender,Command command,String label,String[] args) {return wk.backend().handle(sender,args);}
 	public void ExcutionMode(CommandSender sender,Player player, Kit kit, String mode) {
 		PlayerInventory pinv = player.getInventory();//使用封装类的getplayer方法获取玩家背包
 		ItemStack[] getItemList = kit.getItemStacks();//获取Kits.Item的list集合
@@ -72,7 +31,7 @@ public class KitGive {
 		switch(mode) {
 			case "2":
 				if(!WKTool.hasSpace(player, kit)) {//判断是否有足够的背包空间
-					sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GIVE_FAILED",ChatColor.RED));
+					wk.backend().tell(sender,LangConfigLoader.getStringWithPrefix("KIT_GIVE_FAILED",ChatColor.RED));
 					return;
 				}
 				if(PlayersReceiveKitEvent.callEvent(player, kit, ReceiveType.GIVE).isCancelled()) return;// 回调事件
@@ -83,7 +42,7 @@ public class KitGive {
 			case "3":
 				if(!WKTool.hasSpace(player, 1)) {//判断是否有足够的背包空间
 					sendToMail(player.getName(),kit);
-					sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
+					wk.backend().tell(sender,LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
 					return;
 				}
 				if(PlayersReceiveKitEvent.callEvent(player, kit, ReceiveType.GIVE).isCancelled()) return;// 回调事件
@@ -92,7 +51,7 @@ public class KitGive {
 			case "4":
 				if(!WKTool.hasSpace(player, kit)) {//判断是否有足够的背包空间
 					sendToMail(player.getName(),kit);
-					sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
+					wk.backend().tell(sender,LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
 					return;
 				}
 				if(PlayersReceiveKitEvent.callEvent(player, kit, ReceiveType.GIVE).isCancelled()) return;// 回调事件
@@ -103,7 +62,7 @@ public class KitGive {
 			default:
 				if(!WKTool.hasSpace(player, kit)) {//判断是否有足够的背包空间
 					sendToMail(player.getName(),kit);
-					sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
+					wk.backend().tell(sender,LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));
 					return;
 				}
 				if(PlayersReceiveKitEvent.callEvent(player, kit, ReceiveType.GIVE).isCancelled()) return;// 回调事件
@@ -114,7 +73,7 @@ public class KitGive {
 				WKTool.addItem(player,getItemList);
 		}
 	    // 发送消息提示
-		sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));//输出发送成功
+		wk.backend().tell(sender,LangConfigLoader.getStringWithPrefix("KIT_GIVE_SUCCESS",ChatColor.GREEN));//输出发送成功
 	}
 
 	/**

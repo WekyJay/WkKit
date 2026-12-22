@@ -37,6 +37,7 @@ public final class MySQLManager {
     private volatile boolean ready;
     private String tablePrefix = "";
     private boolean sqlite;
+    private java.util.concurrent.ExecutorService parser;
 
     private MySQLManager() {}
 
@@ -47,9 +48,9 @@ public final class MySQLManager {
     public static boolean isDatabaseConfigured() {
         WkKit plugin = WkKit.getWkKit();
         if (plugin == null) return false;
-        if (plugin.getConfig().getBoolean("MySQL.Enable", false)) return true;
-        String type = plugin.getConfig().getString("Storage.Type", "SQLITE");
-        return "SQLITE".equalsIgnoreCase(type) || "MYSQL".equalsIgnoreCase(type);
+        if (plugin.getKitConfig().getBoolean("MySQL.Enable", false)) return true;
+        String type = plugin.getKitConfig().getString("Storage.Type", "SQLITE");
+        return true; // YAML compatibility imports once into transactional SQLite.
     }
 
     public static boolean isDuplicateKey(Throwable error) {
@@ -66,27 +67,35 @@ public final class MySQLManager {
     public synchronized void enableMySQL() { enableDatabase(true); }
 
     public synchronized void enableDatabase() {
-        boolean legacyMySql = WkKit.getWkKit().getConfig().getBoolean("MySQL.Enable", false);
-        String type = WkKit.getWkKit().getConfig().getString("Storage.Type", "SQLITE");
+        boolean legacyMySql = WkKit.getWkKit().getKitConfig().getBoolean("MySQL.Enable", false);
+        String type = WkKit.getWkKit().getKitConfig().getString("Storage.Type", "SQLITE");
         enableDatabase(legacyMySql || "MYSQL".equalsIgnoreCase(type));
     }
 
     private synchronized void enableDatabase(boolean useMySQL) {
         if (sessionFactory != null) return;
+        // MyBatis' default fixed parser pool otherwise survives plugin unload.
+        parser=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(16),r -> {
+                Thread thread=new Thread(r,"JiuJiuTool-sql-parser");thread.setDaemon(true);
+                thread.setContextClassLoader(org.bukkit.Bukkit.class.getClassLoader());return thread;
+            },new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+        com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal.setExecutorService(parser);
         WkKit plugin = WkKit.getWkKit();
         sqlite = !useMySQL;
         plugin.getLogger().info(LangConfigLoader.getString("MYSQL_CONNECTING"));
-        tablePrefix = plugin.getConfig().getString("MySQL.tablePrefix", "wkkit_");
+        tablePrefix = plugin.getKitConfig().getString("MySQL.tablePrefix", "wkkit_");
+        if(!tablePrefix.matches("[a-zA-Z0-9_]{0,40}")) throw new IllegalArgumentException("非法数据库表前缀");
         if (sqlite) {
-            File databaseFile = new File(plugin.getDataFolder(), "wkkit.db");
+            File databaseFile = new File(plugin.getKitDataFolder(), "wkkit.db");
             new Druid("jdbc:sqlite:" + databaseFile.getAbsolutePath(), "", "", "org.sqlite.JDBC", true);
         } else {
-            String host = plugin.getConfig().getString("MySQL.ip", "localhost");
-            String database = plugin.getConfig().getString("MySQL.databasename", "name");
-            String port = plugin.getConfig().getString("MySQL.port", "3306");
-            String user = plugin.getConfig().getString("MySQL.username", "user");
-            String password = plugin.getConfig().getString("MySQL.password", "");
-            boolean ssl = plugin.getConfig().getBoolean("MySQL.useSSL", false);
+            String host = plugin.getKitConfig().getString("MySQL.ip", "localhost");
+            String database = plugin.getKitConfig().getString("MySQL.databasename", "name");
+            String port = plugin.getKitConfig().getString("MySQL.port", "3306");
+            String user = plugin.getKitConfig().getString("MySQL.username", "user");
+            String password = plugin.getKitConfig().getString("MySQL.password", "");
+            boolean ssl = plugin.getKitConfig().getBoolean("MySQL.useSSL", false);
             String query = database.contains("?") ? "&serverTimezone=UTC" : "?serverTimezone=UTC";
             query += "&useSSL=" + ssl + "&allowPublicKeyRetrieval=true";
             new Druid("jdbc:mysql://" + host + ":" + port + "/" + database + query, user, password);
@@ -121,13 +130,14 @@ public final class MySQLManager {
             Druid.shutdown();
             plugin.getLogger().severe(LangConfigLoader.getString("MYSQL_CONECTFAILED") + ": " + e.getMessage());
             plugin.getLogger().severe(sqlite ? "SQLite storage could not be initialized." : "MySQL storage could not be initialized.");
-            plugin.saveConfig();
+            plugin.saveKitConfig();
         }
     }
 
     private void createTables() throws Exception {
         try (Connection connection = Druid.getConnection(); Statement statement = connection.createStatement()) {
             String p = tablePrefix;
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS `"+p+"storage_meta` (`key` VARCHAR(80) PRIMARY KEY, `value` TEXT NOT NULL)");
             if (sqlite) {
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + p + "player` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `player` TEXT NOT NULL, `kitname` TEXT NOT NULL, `data` TEXT NOT NULL, `time` INTEGER NOT NULL, UNIQUE (`player`,`kitname`))");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + p + "maildata` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `player` TEXT NOT NULL, `kitname` TEXT NOT NULL, `num` INTEGER NOT NULL, UNIQUE (`player`,`kitname`))");
@@ -187,8 +197,9 @@ public final class MySQLManager {
     }
 
     /** Import legacy YAML player, mail and CDK data without overwriting existing database rows. */
-    private void importLegacyYamlData() throws SQLException {
+    public void importLegacyYamlData() throws SQLException {
         String prefix = tablePrefix;
+        String ignore = sqlite ? "INSERT OR IGNORE" : "INSERT IGNORE";
         try (Connection connection = Druid.getConnection()) {
             connection.setAutoCommit(false);
             try (Statement statement = connection.createStatement()) {
@@ -198,9 +209,9 @@ public final class MySQLManager {
                         return;
                     }
                 }
-                File playerFile = new File(WkKit.getWkKit().getDataFolder(), "player.yml");
+                File playerFile = new File(WkKit.getWkKit().getKitDataFolder(), "player.yml");
                 org.bukkit.configuration.file.YamlConfiguration players = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(playerFile);
-                try (java.sql.PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO `" + prefix + "player` (`player`,`kitname`,`data`,`time`) VALUES (?,?,?,?)")) {
+                try (java.sql.PreparedStatement insert = connection.prepareStatement(ignore + " INTO `" + prefix + "player` (`player`,`kitname`,`data`,`time`) VALUES (?,?,?,?)")) {
                     for (String player : players.getKeys(false)) {
                         org.bukkit.configuration.ConfigurationSection kits = players.getConfigurationSection(player);
                         if (kits == null) continue;
@@ -215,9 +226,9 @@ public final class MySQLManager {
                     }
                     insert.executeBatch();
                 }
-                File mailFile = new File(WkKit.getWkKit().getDataFolder(), "maildata.yml");
+                File mailFile = new File(WkKit.getWkKit().getKitDataFolder(), "maildata.yml");
                 org.bukkit.configuration.file.YamlConfiguration mail = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(mailFile);
-                try (java.sql.PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO `" + prefix + "maildata` (`player`,`kitname`,`num`) VALUES (?,?,?)")) {
+                try (java.sql.PreparedStatement insert = connection.prepareStatement(ignore + " INTO `" + prefix + "maildata` (`player`,`kitname`,`num`) VALUES (?,?,?)")) {
                     for (String player : mail.getKeys(false)) {
                         org.bukkit.configuration.ConfigurationSection kits = mail.getConfigurationSection(player);
                         if (kits == null) continue;
@@ -230,9 +241,9 @@ public final class MySQLManager {
                     }
                     insert.executeBatch();
                 }
-                File cdkFile = new File(WkKit.getWkKit().getDataFolder(), "CDK.yml");
+                File cdkFile = new File(WkKit.getWkKit().getKitDataFolder(), "CDK.yml");
                 org.bukkit.configuration.file.YamlConfiguration cdks = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(cdkFile);
-                try (java.sql.PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO `" + prefix + "cdk` (`cdk`,`kits`,`date`,`status`,`mark`) VALUES (?,?,?,?,?)")) {
+                try (java.sql.PreparedStatement insert = connection.prepareStatement(ignore + " INTO `" + prefix + "cdk` (`cdk`,`kits`,`date`,`status`,`mark`) VALUES (?,?,?,?,?)")) {
                     for (String code : cdks.getKeys(false)) {
                         insert.setString(1, code);
                         insert.setString(2, cdks.getString(code + ".Kits", ""));
@@ -243,7 +254,7 @@ public final class MySQLManager {
                     }
                     insert.executeBatch();
                 }
-                statement.executeUpdate("INSERT OR REPLACE INTO `" + prefix + "storage_meta` (`key`,`value`) VALUES ('legacy_yaml_imported','true')");
+                statement.executeUpdate(ignore + " INTO `" + prefix + "storage_meta` (`key`,`value`) VALUES ('legacy_yaml_imported','true')");
                 connection.commit();
             } catch (Exception e) {
                 connection.rollback();
@@ -307,6 +318,7 @@ public final class MySQLManager {
     }
 
     public <T> T execute(Function<SqlSession, T> work) {
+        city.jiujiu.tool.kit.TaskScheduler.requireIO();
         SqlSessionFactory factory = sessionFactory;
         if (factory == null) throw new IllegalStateException("MySQL/MyBatis is not initialized");
         try (SqlSession session = factory.openSession(false)) {
@@ -325,6 +337,10 @@ public final class MySQLManager {
         ready = false;
         sessionFactory = null;
         try { Druid.shutdown(); } catch (Exception ignored) {}
+        stopParser();
         WkKit.getWkKit().getLogger().info(LangConfigLoader.getString("MYSQL_SHUTDOWN"));
+    }
+    public void stopParser() {
+        if(parser!=null) {parser.shutdownNow();parser=null;}
     }
 }

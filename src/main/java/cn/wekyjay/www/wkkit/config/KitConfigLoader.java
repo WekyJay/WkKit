@@ -8,8 +8,8 @@ import cn.wekyjay.www.wkkit.mysql.MySQLManager;
 import cn.wekyjay.www.wkkit.mysql.entity.KitGroupRecord;
 import cn.wekyjay.www.wkkit.mysql.entity.KitRecord;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
-import de.tr7zw.changeme.nbtapi.NBTContainer;
-import de.tr7zw.changeme.nbtapi.NBTItem;
+import city.jiujiu.tool.internal.nbtapi.NBTContainer;
+import city.jiujiu.tool.internal.nbtapi.NBTItem;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -21,9 +21,9 @@ import java.io.IOException;
 import java.util.*;
 
 public class KitConfigLoader{
-	private List<File> fileList = new ArrayList<>();
-	private Map<String, FileConfiguration> fileConfigMap = new HashMap<>();
-	private List<Kit> kits = new ArrayList<Kit>();
+	private List<File> fileList = new java.util.concurrent.CopyOnWriteArrayList<>();
+	private Map<String, FileConfiguration> fileConfigMap = new java.util.concurrent.ConcurrentHashMap<>();
+	private List<Kit> kits = new java.util.concurrent.CopyOnWriteArrayList<Kit>();
 
 	protected KitConfigLoader() {}
 	
@@ -51,7 +51,7 @@ public class KitConfigLoader{
 			readKitConfig();
 			return;
 		}
-		String path = WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Kits";
+		String path = WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Kits";
 		File[] ff = new File(path).listFiles();
 		if (ff == null) return;
 		 for(File fs : ff) {
@@ -86,6 +86,9 @@ public class KitConfigLoader{
 
 	/** Import legacy group snapshots and YAML kits; database kits with duplicate names remain authoritative. */
 	public void importYamlToDatabase() throws Exception {
+        try(var c=cn.wekyjay.www.wkkit.tool.Druid.getConnection();var q=c.prepareStatement("SELECT `value` FROM "+MySQLManager.getTablePrefix()+"storage_meta WHERE `key`='kit_yaml_imported'" );var r=q.executeQuery()) {
+            if(r.next() && "true".equals(r.getString(1))) return;
+        }
 		Map<String, String> legacySnapshots = MySQLManager.get().getLegacyGroupConfigs();
 		for (KitGroupRecord existing : KitDataStore.allGroups()) {
 			String legacyConfig = legacySnapshots.get(existing.getName());
@@ -109,6 +112,8 @@ public class KitConfigLoader{
 			}
 			KitDataStore.importYamlGroup(groupName(file), rows);
 		}
+        try(var c=cn.wekyjay.www.wkkit.tool.Druid.getConnection();var q=c.prepareStatement((MySQLManager.get().isSQLite() ? "INSERT OR IGNORE" : "INSERT IGNORE")+" INTO "+MySQLManager.getTablePrefix()+"storage_meta (`key`,`value`) VALUES ('kit_yaml_imported','true')")) {q.executeUpdate();}
+
 	}
 
 	private String groupName(File file) { return file.getName().substring(0, file.getName().length() - 4); }
@@ -186,7 +191,12 @@ public class KitConfigLoader{
 	 */
 	public  FileConfiguration getConfigWithPath(String path) {
 		String filename = getContainsFilename(path);
-		return fileConfigMap.get(filename);
+		// A new optional property belongs to the file already containing its kit.
+		// contains(path) alone cannot locate fields that the editor is adding for the first time.
+		if (filename == null && path.contains(".")) {
+			filename = getContainsFilename(path.substring(0, path.indexOf('.')));
+		}
+		return filename == null ? null : fileConfigMap.get(filename);
 	}
 	
 	/**
@@ -237,7 +247,9 @@ public class KitConfigLoader{
 		for (File file : fileList) {
 			FileConfiguration config = fileConfigMap.get(file.getName());
 			for (String kitname : config.getKeys(false)) {
-				if (loadedKits.contains(kitname)) {
+				if(kits.size()>=2048) throw new IllegalArgumentException("礼包总数超过2048上限");
+                if(!kitname.matches("[\\p{L}\\p{N}_-]{1,48}")) throw new IllegalArgumentException("非法礼包ID："+kitname);
+                if (loadedKits.contains(kitname)) {
 					Bukkit.getLogger().warning("[WkKit] 跳过重复定义的礼包: " + kitname + " (位于文件: " + file.getName() + ")");
 					continue;
 				}
@@ -253,7 +265,10 @@ public class KitConfigLoader{
 					continue;
 				}
 
-				List<String> itemNBT = section.getStringList("Item");
+				if(section.getInt("Times",-1)<-1 || section.getInt("Times",-1)>32767 || section.getInt("Delay",0)<0 || section.getInt("Delay",0)>31536000 || section.getInt("Vault",0)<0) throw new IllegalArgumentException("礼包数值越界："+kitname);
+                if(section.contains("DoCron") && !section.getString("DoCron","").isBlank()) cn.wekyjay.www.wkkit.tool.CronManager.getNextExecution(section.getString("DoCron"));
+                List<String> itemNBT = section.getStringList("Item");
+                if(itemNBT.size()>36) throw new IllegalArgumentException("单礼包最多36项物品："+kitname);
 				ItemStack[] itemStack = new ItemStack[itemNBT.size()];
 				int num = 0;
 				for (String nbt : itemNBT) {
@@ -261,7 +276,7 @@ public class KitConfigLoader{
 						NBTContainer c = new NBTContainer(nbt);
 						itemStack[num] = NBTItem.convertNBTtoItem(c);
 					} catch (Exception e) {
-						Bukkit.getLogger().warning("[WkKit] 礼包 " + kitname + " 中的物品 NBT 解析失败。");
+						throw new IllegalArgumentException("礼包NBT解析失败："+kitname,e);
 					}
 					num++;
 				}
@@ -296,7 +311,7 @@ public class KitConfigLoader{
 		return getConfigWithPath(path).getBoolean(path);
 		
 	}
-	public  void set(String path,Object value) {
+	public synchronized void set(String path,Object value) {
 		getConfigWithPath(path).set(path, value);
 	}
 	/**
@@ -305,16 +320,16 @@ public class KitConfigLoader{
 	 * @param value
 	 * @param def
 	 */
-	public void set(String path,Object value,String filename) {
+	public synchronized void set(String path,Object value,String filename) {
 		if(getConfigWithPath(path) == null) {
-			File file = new File(WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Kits" + File.separator + filename + ".yml");
+			File file = new File(WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Kits" + File.separator + filename + ".yml");
 			if (isDatabaseMode()) {
 				file = new File(filename + ".yml");
 				if (!fileConfigMap.containsKey(file.getName())) {
 					YamlConfiguration config = new YamlConfiguration();
 					fileList.add(file);
 					fileConfigMap.put(file.getName(), config);
-					KitDataStore.putGroup(filename);
+					city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> KitDataStore.putGroup(filename));
 				}
 			} else if(!file.exists()) {try {
 				file.createNewFile();
@@ -331,15 +346,29 @@ public class KitConfigLoader{
 	}
 
 	
-	public  void save(String filename) throws IOException {
-		FileConfiguration config = getConfig(filename);
-		if (config == null) return;
-		if (isDatabaseMode()) {
-			File file = new File(filename);
-			KitDataStore.saveGroup(groupName(file), getKitRows(file, config));
-			return;
-		}
-		String path = WkKit.getWkKit().getDataFolder().getAbsolutePath() +  File.separator + "Kits" + File.separator + filename;
-		config.save(new File(path));
-	}
+    public synchronized void save(String filename) throws IOException {
+        FileConfiguration config=getConfig(filename);if(config==null) return;
+        File file=new File(filename);String name=groupName(file);
+        if(isDatabaseMode()) {
+            List<KitRecord> rows=getKitRows(file,config);
+            if(city.jiujiu.tool.kit.TaskScheduler.onIO()) KitDataStore.saveGroup(name,rows);
+            else city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> {
+                // A queued editor save can have captured the previous round before the IO transaction.
+                for (KitRecord row : rows) {
+                    if (!city.jiujiu.tool.kit.Compensation.ID.equals(row.getKitname())) continue;
+                    Kit current = Kit.getKit(row.getKitname());
+                    if (current == null || current.claimUntil() == null) continue;
+                    var snapshot = new YamlConfiguration();
+                    try {
+                        snapshot.loadFromString(row.getConfig());
+                    } catch (org.bukkit.configuration.InvalidConfigurationException error) {
+                        throw new IllegalStateException("补偿配置无法解析", error);
+                    }
+                    snapshot.set(row.getKitname() + ".ClaimUntil", current.claimUntil().toString());
+                    row.setConfig(snapshot.saveToString());
+                }
+                KitDataStore.saveGroup(name, rows);
+            });
+        } else cn.wekyjay.www.wkkit.data.YamlSaveQueue.schedule(config,new File(WkKit.kitFile,filename));
+    }
 }

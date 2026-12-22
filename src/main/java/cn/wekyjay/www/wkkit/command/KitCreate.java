@@ -12,8 +12,8 @@ import cn.wekyjay.www.wkkit.kit.KitGroupManager;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
 import cn.wekyjay.www.wkkit.tool.WKTool;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
-import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class KitCreate {
-	static WkKit wk = WkKit.getWkKit();		
+	private final WkKit wk = WkKit.getWkKit();
 
 	public Boolean onCommand(CommandSender sender, String[] args) {
 		if(args.length < 2) {
@@ -36,9 +36,11 @@ public class KitCreate {
 		
 		Player player = (Player) sender;
 		String kitname = args[1];
+        if(Kit.getKits().size()>=2048) {sender.sendMessage("§c礼包总数已达2048上限。");return true;}
+        if(!kitname.matches("[\\p{L}\\p{N}_-]{1,48}")) { sender.sendMessage("§c礼包ID只允许1～48位文字、数字、下划线或短横线。"); return true; }
 		String target = "Default";
-		String displayname = wk.getConfig().getString("Default.Name");
-		String itemtype = wk.getConfig().getString("Default.Icon");
+		String displayname = wk.getKitConfig().getString("Default.Name");
+		String itemtype = wk.getKitConfig().getString("Default.Icon");
 		List<String> lore = new ArrayList<>();
 		
 		// 设置礼包名称
@@ -57,7 +59,7 @@ public class KitCreate {
 			target = args[3];
 		}else {
 			File file = new File(WkKit.kitFile.getAbsolutePath(),"Default.yml");
-			if(!file.exists())new KitGroupManager("Default");
+			if(!KitGroupManager.contains("Default"))new KitGroupManager("Default");
 			sender.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GROUP_DEFAULT", ChatColor.YELLOW));
 		}
 
@@ -86,7 +88,7 @@ public class KitCreate {
 		List<String> l = new ArrayList<String>();
 		
 		// 获取玩家背包物品
-		ItemStack[] obj = pinv.getContents();
+		ItemStack[] obj = pinv.getStorageContents();
 		
 		for(int i = 0; i < obj.length; i++) {
 			if(obj[i] != null) {

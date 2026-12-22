@@ -1,34 +1,29 @@
-name: WkKit
+name: JiuJiuTool
+version: '${version}'
 main: cn.wekyjay.www.wkkit.WkKit
-version: '${project.version}'
-api-version: '1.13'
+api-version: '26.2'
 folia-supported: true
-author: WekyJay
-description: A minecraft plugin by WekyJay.
-website: https://forum.wekyjay.cn/
-softdepend: 
-   - PlaceholderAPI
-   - Vault
-   - MythicMobs
-   - ItemsAdder
+authors: [JiuJiu, WekyJay]
+softdepend: [PlaceholderAPI, Vault, MythicMobs, ItemsAdder, PlugManX]
 commands:
+  hat:
+    description: 交换主手物品与头饰
+    permission: jiujiutool.hat
+    usage: /hat
+  suicide:
+    description: 立即结束自己的游戏角色生命
+    permission: jiujiutool.suicide
+    usage: /suicide
   wkkit:
-    description: Get plugin helper.
+    description: 啾啾礼包、补偿、邮箱与兑换码
+    aliases: [wk, kit, kits, 礼包]
     permission: wkkit.help
-    permission-message: You do not have permission!
-    usage: /<command> help
-    aliases: 
-       - wk
+    usage: /kit help
 permissions:
-  wkkit.*:
-    description: Wildcard permission
+  jiujiutool.hat:
     default: op
-    children:
-      wkkit.help: true
-      wkkit.open: true
-      wkkit.mail: true
-      wkkit.get: true
-      wkkit.cdk.*: true
+  jiujiutool.suicide:
+    default: op
   wkkit.help:
     default: true
   wkkit.open:
@@ -37,8 +32,16 @@ permissions:
     default: true
   wkkit.get:
     default: true
-  wkkit.cdk.*:
+  wkkit.cdk.verify:
     default: true
+  wkkit.cdk.exchange:
+    default: true
+  wkkit.*:
+    default: op
     children:
+      wkkit.help: true
+      wkkit.open: true
+      wkkit.mail: true
+      wkkit.get: true
       wkkit.cdk.verify: true
       wkkit.cdk.exchange: true

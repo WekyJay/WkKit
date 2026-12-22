@@ -23,9 +23,10 @@ public class EditGUI implements Listener{
 	private static EditGUI instance = null;
 	
 
+	public static void clear() {instance=null;}
 	private EditGUI() {
 		titile = LangConfigLoader.getString("EDIT_TITLE");
-		inv = Bukkit.createInventory(null, 3*9, titile);
+		inv = Bukkit.createInventory(new cn.wekyjay.www.wkkit.invholder.EditPlayerHolder(), 3*9, titile);
 		for(int i = 0; i <= 26; i++) {
 			if(i == 10 || i == 12 || i == 14 || i == 16) {
 				ItemStack is = GlassPane.LIGHT_BLUE.getItemStack();
@@ -70,11 +71,14 @@ public class EditGUI implements Listener{
 	 * @return
 	 */
 	public Inventory getEditInv() {
-		return inv;
+		Inventory copy=Bukkit.createInventory(new cn.wekyjay.www.wkkit.invholder.EditPlayerHolder(),inv.getSize(),titile);
+        copy.setContents(java.util.Arrays.stream(inv.getContents()).map(i -> i==null ? null : i.clone()).toArray(ItemStack[]::new));
+        return copy;
 	}
 
 	@EventHandler
 	public void editEvent(InventoryClickEvent e) {
+		if(cn.wekyjay.www.wkkit.WkKit.getWkKit().reloading()) return;
 		if(WKTool.getEventInvTitle(e).equals(getTitile())) {
 			e.setCancelled(true);
 			if(e.getAction().equals(NOTHING) || e.getAction().equals(UNKNOWN)) {

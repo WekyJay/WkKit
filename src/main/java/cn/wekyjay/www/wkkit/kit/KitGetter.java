@@ -1,6 +1,6 @@
 package cn.wekyjay.www.wkkit.kit;
 
-import cn.handyplus.lib.adapter.PlayerSchedulerUtil;
+import city.jiujiu.tool.kit.PlayerCommands;
 import cn.wekyjay.www.wkkit.WkKit;
 import cn.wekyjay.www.wkkit.api.PlayersReceiveKitEvent;
 import cn.wekyjay.www.wkkit.api.ReceiveType;
@@ -32,7 +32,8 @@ public class KitGetter{
 	 * 领取礼包
 	 */
 	public boolean getKit(Kit kit,Player p, String menuname) {
-		// 回调事件
+		if (kit.claimExpired()) { p.sendMessage("§e这批维护补偿已经结束领取啦，感谢你的耐心等待喵！"); return false; }
+        // 回调事件
 		PlayersReceiveKitEvent event = new PlayersReceiveKitEvent(p, kit, menuname, ReceiveType.GET);
 		if (menuname != null) event = new PlayersReceiveKitEvent(p, kit, menuname, ReceiveType.MENU);
 		Bukkit.getPluginManager().callEvent(event);
@@ -41,6 +42,11 @@ public class KitGetter{
 		String kitname = kit.getKitname();
 		String lastTimeStr = WkKit.getPlayerData().getKitData(p.getName(), kitname);
 
+        if(lastTimeStr==null && kit.isNoRefreshFirst()) {
+            java.util.Date first=kit.getDocron()!=null ? CronManager.getNextExecution(kit.getDocron()) : new java.util.Date(System.currentTimeMillis()+Math.max(0,kit.getDelay()==null ? 0L : kit.getDelay().longValue())*1000L);
+            WkKit.getPlayerData().setKitToFile(p.getName(),kitname,new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(first),kit.getTimes()==null ? -1 : kit.getTimes());
+            p.sendMessage("§e首次领取等待已开始，请稍后再来。");return false;
+        }
 		// 检查是否可以领取
 		if (!kit.canReceive(p.getName())) {
 			if ("false".equalsIgnoreCase(lastTimeStr) || (WkKit.getPlayerData().getKitTime(p.getName(), kitname) != null && WkKit.getPlayerData().getKitTime(p.getName(), kitname) == 0)) {
@@ -59,12 +65,12 @@ public class KitGetter{
 		if(kit.isNoRefreshFirst()) {if(!this.runNoRefreshFirst(kit, p)) {return false;}}
 		if(kit.getPermission() != null) {if(!this.runPermission(kit, p)) {return false;}}
                 if(kit.getItemStacks() != null) {if(!this.runItem(kit, p)) {return false;}}
+		if (kit.claimExpired()) { p.sendMessage("§e这批维护补偿已经结束领取啦！"); return false; }
                 if(kit.getVault() != null && kit.getVault() > 0) {if(!this.runVault(kit,p)){return false;}}
-
-		// 以下代码可以安全执行
+        // 以下代码可以安全执行
+		this.getSuccess(kit, p);
 		if(kit.getCommands() != null) { this.runCommands(kit, p);}
 		if(kit.getMythicMobs() != null) {this.runMythicMobs(kit,p);}
-		this.getSuccess(kit, p);
 		return true;
 	}
 
@@ -84,11 +90,11 @@ public class KitGetter{
 			}
 			//根据不同的指令发送方式发送
 			if(splitstr[0].equalsIgnoreCase("cmd")) {
-				PlayerSchedulerUtil.dispatchCommand(command);
+				PlayerCommands.dispatchCommand(command);
 			}else if(splitstr[0].equalsIgnoreCase("op") && !p.isOp()) {
-				PlayerSchedulerUtil.performOpCommand(p, command);
+				PlayerCommands.performOpCommand(p, command);
 			}else {
-				PlayerSchedulerUtil.performCommand(p,command);
+				PlayerCommands.performCommand(p,command);
 			}
 		}
 	}
@@ -113,18 +119,8 @@ public class KitGetter{
 	 * @param p
 	 * @return
 	 */
-	public boolean runNoRefreshFirst(Kit kit,Player p) {
-		if (kit.isNoRefreshFirst()) {
-			String kitname = kit.getKitname();
-			// 如果玩家有历史领取记录且不是"true"状态，说明需要等待刷新
-			String kitData = WkKit.getPlayerData().getKitData(p.getName(), kitname);
-			if (kitData != null && !"true".equalsIgnoreCase(kitData)) {
-				p.sendMessage(LangConfigLoader.getStringWithPrefix("MENU_NEED_WAIT",ChatColor.YELLOW));
-				return false;
-			}
-		}
-		return true;
-	}
+    public boolean runNoRefreshFirst(Kit kit,Player p) { return true; /* checked by canReceive */ }
+
         /**
          * 经济插件支持，给玩家发放金币奖励。
          * @param kit 礼包
@@ -133,7 +129,7 @@ public class KitGetter{
          */
         public boolean runVault(Kit kit,Player p) {
                 if(kit.getVault() == null || kit.getVault() <= 0) return true;
-                if(VaultHooker.getEcon() == null) return true;
+                if(VaultHooker.getEcon() == null) { p.sendMessage("§c经济服务尚未就绪，本次未领取。"); return false; }
                 EconomyResponse economyResponse = VaultHooker.getEcon().depositPlayer(p.getPlayer(),kit.getVault());
                 if (economyResponse.transactionSuccess()){
                         p.sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GET_DEDUCT_MONEY_SUCCESS",ChatColor.GREEN) + VaultHooker.getEcon().format(kit.getVault()));

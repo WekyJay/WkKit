@@ -1,0 +1,5 @@
+Derived from WkKit 1.5.0 by WekyJay under Apache-2.0.
+Upstream: https://github.com/WekyJay/WkKit
+Commit: 33985fbec0228152d09fb19d5be50c60ca8c36a4
+Modified by JiuJiumc: combined lifecycle, Folia scheduling, storage, resource cleanup.
+This is a modified maintenance project, not an unmodified upstream release.

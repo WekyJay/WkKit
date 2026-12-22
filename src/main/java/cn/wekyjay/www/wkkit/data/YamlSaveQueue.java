@@ -1,41 +1,17 @@
 package cn.wekyjay.www.wkkit.data;
-
-import cn.wekyjay.www.wkkit.util.ExceptionHandler;
-import cn.handyplus.lib.adapter.HandySchedulerUtil;
+import city.jiujiu.tool.kit.TaskScheduler;
 import org.bukkit.configuration.file.FileConfiguration;
-
 import java.io.File;
-import java.io.IOException;
-import java.util.IdentityHashMap;
-import java.util.Map;
-
-/** Debounces YAML writes while keeping the live configuration object in memory. */
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
 public final class YamlSaveQueue {
-    private static final long SAVE_DELAY_TICKS = 20L;
-    private static final Map<FileConfiguration, File> DIRTY = new IdentityHashMap<>();
-    private static boolean scheduled;
-
-    private YamlSaveQueue() {}
-
-    public static synchronized void schedule(FileConfiguration configuration, File file) {
-        DIRTY.put(configuration, file);
-        if (!scheduled) {
-            scheduled = true;
-            HandySchedulerUtil.runTaskLater(YamlSaveQueue::flush, SAVE_DELAY_TICKS);
-        }
-    }
-
-    public static synchronized void flush() {
-        scheduled = false;
-        java.util.Iterator<Map.Entry<FileConfiguration, File>> iterator = DIRTY.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<FileConfiguration, File> entry = iterator.next();
-            try {
-                entry.getKey().save(entry.getValue());
-                iterator.remove();
-            } catch (IOException e) {
-                ExceptionHandler.handle("保存 YAML 数据文件 " + entry.getValue().getName(), e);
-            }
-        }
-    }
+ private YamlSaveQueue() {}
+ public static void schedule(FileConfiguration config,File file) {
+    String text=config.saveToString();
+    Runnable save=() -> {try {Path path=file.toPath();Files.createDirectories(path.toAbsolutePath().getParent());Path temp=Files.createTempFile(path.toAbsolutePath().getParent(),".save-",".tmp");
+        try {Files.writeString(temp,text,StandardCharsets.UTF_8);try {Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}catch(AtomicMoveNotSupportedException e) {Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);}}finally {Files.deleteIfExists(temp);}
+    }catch(Exception e) {throw new IllegalStateException("配置保存失败："+file,e);}};
+    if(TaskScheduler.onIO() || !TaskScheduler.active()) save.run();else TaskScheduler.runTaskAsynchronously(save);
+ }
+ public static void flush() { /* IO executor is drained at shutdown. */ }
 }

@@ -23,4 +23,5 @@ public class VaultHooker {
     public static Economy getEcon() {
         return econ;
     }
+    public static void clear() { econ=null; }
 }

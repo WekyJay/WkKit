@@ -1,73 +1,23 @@
-Setting:
-   # 是否开启模拟菜单的Get指令使用
-   UseCommandGet: true
-   # 是否开启礼包上线提示领取
-   OnlineReminder: true
-   CheckUpdate: true
-   Language: 'none'
-   DeBug: false
-Default:
-   # 默认礼包展示名
-   Name: '§6Server Kit'
-   # 默认领取次数(-1为不限次数)
-   Time: 1
-   # 默认冷却时间
-   Delay: 60
-   # 默认礼包的展示
-   Icon: 'CHEST'
-   # 自动穿戴装备
-   AutoEquipment: true
-   # 上次重置插件或关闭插件的时间
-   ShutDate: 'None'
-   # 防崩服刷新礼包检查时间,单位：分钟/次(0为不开启)
-   AntiShutDown: 5
-GUI:
-   # 全部领取材质
-   GetAllMaterial: 'Default'
-   GetAll-CustomModelId: 10004
-   # 翻页材质
-   TurnPageMaterial: 'SLIME_BALL'
-   TurnPrePage-CustomModelId: 10000 # 上一页CustomModelId
-   TurnNextPage-CustomModelId: 10001 # 下一页CustomModelId
-   # 菜单栏材质
-   MenuMaterial: 'Default'
-   Menu-CustomModelId: 20003
-   # 领取礼包后关闭GUI
-   ClickClose: true
-NewComer:
-   # 是否开启新人礼包
-   Enable: true
-   # 将指定礼包设定为新人礼包
-   Kit: 'NCKit'
-   # 是否自动发放
-   Auto: true
-   # 发放方式(1:发送单个礼包 2：发送礼包内容)
-   Mode: 1
-   # 严格检测模式(如果开启则严格检测游戏数据,即使数据丢失玩过的玩家也不会发放。)
-   Strict: false
-KitCode:
-   # CDK密钥(不要随意改动)
-   Key: 'none'
-Storage:
-   # 存储方式：SQLITE（单服默认）、MYSQL（多服共享）或 YAML（兼容旧文件）
-   Type: 'SQLITE'
-MySQL:
-   # 兼容旧配置：设为 true 时优先使用 MySQL；新配置请使用 Storage.Type
-   Enable: false
-   # 数据库名字
-   databasename: 'name'
-   # 用户名
-   username: 'user'
-   # 密码
-   password: 'pw'
-   # 端口
-   port: '3306'
-   # 主机IP
-   ip: 'localhost'
-   # 是否使用SSL
-   useSSL: false
-   # 数据库表前缀
-   tablePrefix: 'wkkit_'
-Cache:
-   Enable: true
-   PlayerReciveKit: true
+# 每条命令可独立开关。permission 是所需权限节点，默认仅 OP 可用，普通玩家须逐项授权。
+# cooldown-seconds 为成功使用后的在线冷却秒数，0 为关闭，最大 86400；退出游戏后清除。
+hat:
+  enabled: true
+  permission: jiujiutool.hat
+  cooldown-seconds: 0
+suicide:
+  enabled: true
+  permission: jiujiutool.suicide
+  cooldown-seconds: 0
+
+# 可使用 & 颜色码；{command} 为命令名，{seconds} 为剩余整秒数。
+messages:
+  player: '&e请在游戏内以玩家身份使用。'
+  usage: '&e用法：/{command}'
+  denied: '&c你没有使用此命令的权限。'
+  disabled: '&e这项功能暂未开放。'
+  dead: '&e请先重生。'
+  wait: '&e请在 {seconds} 秒后再试。'
+  empty: '&e请先在主手拿一个物品。'
+  stack: '&e请把物品分出一个，再拿在主手。'
+  bound: '&c当前头饰有绑定诅咒，无法交换。'
+  swapped: '&a已戴上主手物品。'

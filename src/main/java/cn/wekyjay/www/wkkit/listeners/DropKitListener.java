@@ -1,10 +1,9 @@
 package cn.wekyjay.www.wkkit.listeners;
 
-import cn.handyplus.lib.adapter.PlayerSchedulerUtil;
+import city.jiujiu.tool.kit.PlayerCommands;
 import cn.wekyjay.www.wkkit.config.LangConfigLoader;
 import cn.wekyjay.www.wkkit.hook.MythicMobsHooker;
 import cn.wekyjay.www.wkkit.kit.Kit;
-import cn.wekyjay.www.wkkit.tool.CountDelayTime;
 import cn.wekyjay.www.wkkit.tool.ItemEditer;
 import cn.wekyjay.www.wkkit.tool.WKTool;
 import org.bukkit.ChatColor;
@@ -22,102 +21,31 @@ import java.util.List;
 
 public class DropKitListener implements Listener{
 
-	@EventHandler
-	public void onPlayerClickKit(PlayerInteractEvent e) {
-		if(!e.hasItem() || e.getItem() == null) {return;}//手上没有东西就结束方法
-		if(WKTool.getVersion() >= 9 && !e.getHand().equals(EquipmentSlot.HAND)) {// 忽略副手触发
-			return;
-		}
-		if(ItemEditer.hasWkKitTag(e.getItem())) {
-			String kitname = ItemEditer.getWkKitTagValue(e.getItem());
-				if(e.getAction() == Action.RIGHT_CLICK_BLOCK || e.getAction() == Action.RIGHT_CLICK_AIR) {
-					Kit kit = Kit.getKit(kitname);
-					// 判断礼包是否为null
-					if (kit == null){
-						e.getPlayer().sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GET_CANTGET", ChatColor.RED));
-						return;
-					}
-					// 判断是否有权限
-					if(kit.getPermission() != null && !e.getPlayer().hasPermission(kit.getPermission())) {
-						e.getPlayer().sendMessage(LangConfigLoader.getStringWithPrefix("NO_PERMISSION", ChatColor.RED));
-						return;
-					}
-					// 判断是否有冷却
-					if(kit.getDelay() != null) {
-						if(CountDelayTime.getDelayInstance(e.getPlayer(), kit) == null) {
-							CountDelayTime ct = new CountDelayTime(e.getPlayer(), kit);
-							ct.isGet();
-						}else {
-							CountDelayTime ct = CountDelayTime.getDelayInstance(e.getPlayer(), kit);
-							if(!ct.isGet()) {
-								ct.whenGet();
-								return;
-							}
-						}
-					}
-					
-					if(WKTool.hasSpace(e.getPlayer(), Kit.getKit(kitname))) {
-						int itemnum;
-						if(WKTool.getVersion() >= 9) {
-							ItemStack mainItem = e.getPlayer().getInventory().getItemInMainHand();
-							if(mainItem.getItemMeta() != null && ItemEditer.hasWkKitTag(mainItem)) {
-								itemnum = mainItem.getAmount();//获取主手物品数量
-								e.getPlayer().getInventory().getItemInMainHand().setAmount(itemnum - 1);//主手物品数量-1
-							}
-						}else {
-							ItemStack mainItem = e.getPlayer().getInventory().getItemInHand();
-							itemnum = mainItem.getAmount();//获取主手物品数量
-							if(mainItem.getItemMeta() != null && ItemEditer.hasWkKitTag(mainItem)) {
-								e.getPlayer().getInventory().getItemInHand().setAmount(itemnum - 1);//主手物品数量-1
-								if(itemnum - 1 == 0) {
-									e.getPlayer().getInventory().remove(e.getPlayer().getInventory().getItemInHand());
-								}
-							}
-						}
+    @EventHandler public void onPlayerClickKit(PlayerInteractEvent e) {
+        if(e.getHand()!=EquipmentSlot.HAND || !ItemEditer.hasWkKitTag(e.getItem()) || (e.getAction()!=Action.RIGHT_CLICK_BLOCK && e.getAction()!=Action.RIGHT_CLICK_AIR)) return;
+        e.setCancelled(true);var player=e.getPlayer();String name=ItemEditer.getWkKitTagValue(e.getItem());int slot=player.getInventory().getHeldItemSlot();
+        cn.wekyjay.www.wkkit.WkKit.getWkKit().forPlayer(player,"physical:"+name,() -> {
+            var hand=player.getInventory().getItemInMainHand();
+            if(player.getInventory().getHeldItemSlot()!=slot || !name.equals(ItemEditer.getWkKitTagValue(hand))) return;
+            Kit kit=Kit.getKit(name);if(kit==null) {player.sendMessage("§c这个礼包已不存在，请联系管理员。");return;}
+            if(kit.getPermission()!=null && !player.hasPermission(kit.getPermission())) {player.sendMessage("§c没有领取权限。");return;}
+            var data=cn.wekyjay.www.wkkit.WkKit.getPlayerData();String key="@physical:"+java.util.UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String until=data.getKitData(player.getName(),key);
+            if(until!=null && Long.parseLong(until)>System.currentTimeMillis()) {player.sendMessage("§e实体礼包冷却中，请稍后领取。");return;}
+            if(!WKTool.hasSpace(player,kit)) {player.sendMessage("§e背包空间不足，礼包未消耗。");return;}
+            if(cn.wekyjay.www.wkkit.api.PlayersReceiveKitEvent.callEvent(player,kit,cn.wekyjay.www.wkkit.api.ReceiveType.GET).isCancelled()) return;
+            // Validate all deterministic conditions before the first external effect.
+            var getter=new cn.wekyjay.www.wkkit.kit.KitGetter();
+            if(kit.getVault()!=null && kit.getVault()>0 && !getter.runVault(kit,player)) return;
+            data.setKitToFile(player.getName(),key,Long.toString(System.currentTimeMillis()+Math.max(0,kit.getDelay()==null ? 0L : kit.getDelay().longValue())*1000L),-1);
+            hand.setAmount(hand.getAmount()-1);player.getInventory().setItemInMainHand(hand);
+            WKTool.addItem(player,kit.getItemStacks());
+            if(kit.getCommands()!=null) getter.runCommands(kit,player);
+            if(kit.getMythicMobs()!=null) getter.runMythicMobs(kit,player);
+            player.sendMessage("§a礼包领取成功。");
+        });
+    }
 
-						//判断是否有Commands
-						if(kit.getCommands() != null){
-							List<String> cmdlist = kit.getCommands();
-							for(String str : cmdlist) {
-								String[] splitstr = str.split(":");
-								String command = null;
-								if(splitstr.length > 1) {//判断是否有指定的指令发送方式
-									command = WKTool.replacePlaceholder("player", e.getPlayer().getName(), splitstr[1]);
-								}else {
-									command = WKTool.replacePlaceholder("player", e.getPlayer().getName(), splitstr[0]);
-								}
-								//根据不同的指令发送方式发送
-								if(splitstr[0].equalsIgnoreCase("cmd")) {
-									PlayerSchedulerUtil.dispatchCommand(command);
-								}else if(splitstr[0].equalsIgnoreCase("op") && !e.getPlayer().isOp()) {
-									PlayerSchedulerUtil.performOpCommand(e.getPlayer(), command);
-								}else {
-									PlayerSchedulerUtil.performCommand(e.getPlayer(), command);
-								}
-							}
-
-						}
-						// 判断是否有MythicMobs生成
-						if (kit.getMythicMobs() != null){
-							kit.getMythicMobs().forEach(mob->{
-								MythicMobsHooker.getMythicMobs().spawnMob(e.getPlayer(),mob);
-							});
-						}
-						//添加礼包
-						for(ItemStack item : kit.getItemStacks()) {
-							if(item == null) continue;
-							WKTool.addItem(item,e.getPlayer());
-						}
-						e.getPlayer().sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GET_SUCCESS",ChatColor.GREEN));
-					}else {
-						e.getPlayer().sendMessage(LangConfigLoader.getStringWithPrefix("KIT_GET_FAILED",ChatColor.YELLOW));
-					}
-					
-				}
-
-		}
-		return;
-	}
 	//检测是否是礼包，否则不可以放置
 	@EventHandler
 	public void blockPlace(BlockPlaceEvent e) {
@@ -143,10 +71,11 @@ public class DropKitListener implements Listener{
 					String[] s = droplist.get(i).split("->");
 					if(s.length == 2) { // 防止因为配置错误而报错
 						String ename = s[0];
-						float f = Float.parseFloat(s[1]);
+						float f;try {f=Float.parseFloat(s[1]);}catch(NumberFormatException invalid) {continue;}
+                            if(!Float.isFinite(f) || f<0 || f>1) continue;
 						double d = Math.random();
 						if(e.getEntity().getName().equals(ename) && d <= f) {
-							e.getEntity().getWorld().dropItem(e.getEntity().getLocation(),kit.getKitItem());
+							e.getDrops().add(kit.getKitItem());
 							
 						}
 					}

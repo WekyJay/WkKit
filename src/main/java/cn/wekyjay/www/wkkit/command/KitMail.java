@@ -6,7 +6,7 @@ import cn.wekyjay.www.wkkit.invholder.MailHolder;
 import cn.wekyjay.www.wkkit.kit.Kit;
 import cn.wekyjay.www.wkkit.tool.WKTool;
 import cn.wekyjay.www.wkkit.tool.items.GlassPane;
-import de.tr7zw.changeme.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -23,7 +23,7 @@ import java.util.List;
 
 public class KitMail{
 
-	static WkKit wk = WkKit.getWkKit();// 调用主类实例	
+	private final WkKit wk = WkKit.getWkKit();
 
 	public void onCommand(CommandSender sender, Command command, String label, String[] args) {
 		Player p = (Player) sender;
@@ -109,26 +109,26 @@ public class KitMail{
 				
 				//添加物品：菜单栏
 				ItemStack item_mn;
-				if(wk.getConfig().getString("GUI.MenuMaterial").equalsIgnoreCase("Default")){
+				if(wk.getKitConfig().getString("GUI.MenuMaterial").equalsIgnoreCase("Default")){
 					item_mn = GlassPane.DEFAULT.getItemStack();
 				}else {
-					item_mn = new ItemStack(Material.getMaterial(wk.getConfig().getString("GUI.MenuMaterial")));
+					item_mn = new ItemStack(Material.getMaterial(wk.getKitConfig().getString("GUI.MenuMaterial")));
 				}
 
 				ItemMeta im = item_mn.getItemMeta();
-				if (wk.getConfig().contains("GUI.Menu-CustomModelId") && WKTool.getVersion() >= 14) im.setCustomModelData(wk.getConfig().getInt("GUI.Menu-CustomModelId"));
+				if (wk.getKitConfig().contains("GUI.Menu-CustomModelId") && WKTool.getVersion() >= 14) im.setCustomModelData(wk.getKitConfig().getInt("GUI.Menu-CustomModelId"));
 				im.setDisplayName(LangConfigLoader.getString("DO_NOT_TOUCH"));
 				item_mn.setItemMeta(im);
 				//添加功能性物品：上一页
-				ItemStack item_pre = new ItemStack(Material.getMaterial(wk.getConfig().getString("GUI.TurnPageMaterial")));
+				ItemStack item_pre = new ItemStack(Material.getMaterial(wk.getKitConfig().getString("GUI.TurnPageMaterial")));
 				ItemMeta ip = item_pre.getItemMeta();
-				if (wk.getConfig().contains("GUI.TurnPrePage-CustomModelId") && WKTool.getVersion() >= 14) ip.setCustomModelData(wk.getConfig().getInt("GUI.TurnPrePage-CustomModelId"));
+				if (wk.getKitConfig().contains("GUI.TurnPrePage-CustomModelId") && WKTool.getVersion() >= 14) ip.setCustomModelData(wk.getKitConfig().getInt("GUI.TurnPrePage-CustomModelId"));
 				ip.setDisplayName(LangConfigLoader.getString("PREVIOUS_PAGE"));
 				item_pre.setItemMeta(ip);
 				//添加功能性物品：下一页
-				ItemStack item_next = new ItemStack(Material.getMaterial(wk.getConfig().getString("GUI.TurnPageMaterial")));
+				ItemStack item_next = new ItemStack(Material.getMaterial(wk.getKitConfig().getString("GUI.TurnPageMaterial")));
 				ItemMeta in = item_next.getItemMeta();
-				if (wk.getConfig().contains("GUI.TurnNextPage-CustomModelId") && WKTool.getVersion() >= 14) in.setCustomModelData(wk.getConfig().getInt("GUI.TurnNextPage-CustomModelId"));
+				if (wk.getKitConfig().contains("GUI.TurnNextPage-CustomModelId") && WKTool.getVersion() >= 14) in.setCustomModelData(wk.getKitConfig().getInt("GUI.TurnNextPage-CustomModelId"));
 				in.setDisplayName(LangConfigLoader.getString("NEXT_PAGE"));
 				item_next.setItemMeta(in);
 				
@@ -142,14 +142,14 @@ public class KitMail{
 				
 				if(kits.size() >= 1) {
 					ItemStack item_getall;
-					if(wk.getConfig().getString("GUI.GetAllMaterial").equalsIgnoreCase("Default")) {
+					if(wk.getKitConfig().getString("GUI.GetAllMaterial").equalsIgnoreCase("Default")) {
 						item_getall = GlassPane.GREEN.getItemStack();
 					}else {
-						item_getall = new ItemStack(Material.getMaterial(wk.getConfig().getString("GUI.GetAllMaterial")));
+						item_getall = new ItemStack(Material.getMaterial(wk.getKitConfig().getString("GUI.GetAllMaterial")));
 					}
 
 					ItemMeta img = item_next.getItemMeta();
-					if (wk.getConfig().contains("GUI.GetAll-CustomModelId") && WKTool.getVersion() >= 14) img.setCustomModelData(wk.getConfig().getInt("GUI.GetAll-CustomModelId"));
+					if (wk.getKitConfig().contains("GUI.GetAll-CustomModelId") && WKTool.getVersion() >= 14) img.setCustomModelData(wk.getKitConfig().getInt("GUI.GetAll-CustomModelId"));
 					img.setDisplayName(LangConfigLoader.getString("KITMAIL_GETALL"));
 					item_getall.setItemMeta(img);
 					inv.setItem(52, item_getall);

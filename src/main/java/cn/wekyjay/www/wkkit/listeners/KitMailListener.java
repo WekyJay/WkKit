@@ -36,19 +36,29 @@ public class KitMailListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof MailHolder)
-                || event.getWhoClicked() != WKTool.getEventInvPlayer(event)) {
+        if (!(event.getInventory().getHolder() instanceof MailHolder)) return;
+        event.setCancelled(true);
+        if (event.getRawSlot()<0 || event.getRawSlot()>=event.getInventory().getSize()) return;
+        Player actor=(Player)event.getWhoClicked();
+        var top=event.getInventory();int slot=event.getRawSlot();var action=event.getAction();
+        WkKit.getWkKit().forPlayer(actor,"gui:MailHolder",() -> {
+            if(actor.getOpenInventory().getTopInventory()==top) handleClick(actor,top,slot,action);
+        });
+    }
+    private void handleClick(Player player,org.bukkit.inventory.Inventory top,int slot,org.bukkit.event.inventory.InventoryAction action) {
+
+        if (!(top.getHolder() instanceof MailHolder)) {
             return;
         }
 
-        event.setCancelled(true);
-        if (event.getAction() == NOTHING || event.getAction() == UNKNOWN) return;
 
-        Player player = (Player) event.getWhoClicked();
+        if (action == NOTHING || action == UNKNOWN) return;
+
+
         String playerName = player.getName();
-        ItemStack clicked = event.getCurrentItem();
+        ItemStack clicked = top.getItem(slot);
 
-        if (event.getRawSlot() > 8 && event.getRawSlot() < 45
+        if (slot > 8 && slot < 45
                 && clicked != null && ItemEditer.hasWkKitTag(clicked)) {
             String kitName = ItemEditer.getWkKitTagValue(clicked);
             boolean fullyClaimed = claimMailStack(player, playerName, kitName, clicked);
@@ -57,9 +67,9 @@ public class KitMailListener implements Listener {
             return;
         }
 
-        if (event.getRawSlot() == 52) {
+        if (slot == 52) {
             boolean fullyClaimed = true;
-            for (ItemStack item : event.getInventory().getContents()) {
+            for (ItemStack item : top.getContents()) {
                 if (item != null && ItemEditer.hasWkKitTag(item)) {
                     String kitName = ItemEditer.getWkKitTagValue(item);
                     if (!claimMailStack(player, playerName, kitName, item)) fullyClaimed = false;
@@ -70,9 +80,9 @@ public class KitMailListener implements Listener {
             return;
         }
 
-        if ((event.getRawSlot() == 48 || event.getRawSlot() == 50) && clicked != null && clicked.hasItemMeta()) {
+        if ((slot == 48 || slot == 50) && clicked != null && clicked.hasItemMeta()) {
             String displayName = clicked.getItemMeta().getDisplayName();
-            int page = ((MailHolder) event.getInventory().getHolder()).getPage();
+            int page = ((MailHolder) top.getHolder()).getPage();
             if (displayName.equals(LangConfigLoader.getString("NEXT_PAGE"))) page++;
             else if (displayName.equals(LangConfigLoader.getString("PREVIOUS_PAGE"))) page--;
             else return;
@@ -89,8 +99,11 @@ public class KitMailListener implements Listener {
         Bukkit.getPluginManager().callEvent(receiveEvent);
         if (receiveEvent.isCancelled()) return false;
 
-        int requested = mailStack.getAmount();
-        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(mailStack.clone());
+        int available=WkKit.getPlayerData().getMailKitNum(playerName,kitName);
+        int requested=Math.min(available,mailStack.getAmount());
+        if(requested<=0) return true;
+        ItemStack actual=kit.getKitItem(); actual.setAmount(requested);
+        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(actual);
         int notAdded = leftovers.values().stream().mapToInt(ItemStack::getAmount).sum();
         int delivered = requested - notAdded;
         if (delivered > 0) {

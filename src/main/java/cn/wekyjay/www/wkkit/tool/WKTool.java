@@ -5,8 +5,8 @@ import cn.wekyjay.www.wkkit.config.LangConfigLoader;
 import cn.wekyjay.www.wkkit.config.MenuConfigLoader;
 import cn.wekyjay.www.wkkit.kit.Kit;
 import cn.wekyjay.www.wkkit.tool.items.PlayerHead;
-import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -33,29 +33,24 @@ public class WKTool{
 	 * @param kit
 	 * @return
 	 */
-	public static boolean hasSpace(Player p,Kit kit) {
-		int nullNum = 0;
-		int kitItemNum = 0;
-		//计算出背包有多少空间
-		for(int i = 0;i < 36; i++) {
-			try {
-				p.getInventory().getItem(i).getType();
-			}catch(NullPointerException e) {
-				nullNum += 1;
-			}
-		}
-		//计算出礼包中有多少空间
-		for(int i = 0; i < kit.getItemStacks().length; i++) {
-			if(kit.getItemStacks()[i] != null) {
-				kitItemNum++;
-			}
-		}
-		if(nullNum >= kitItemNum) {
-			return true;
-		}else {
-			return false;
-		}
-	}
+    public static boolean hasSpace(Player p,Kit kit) {return hasSpace(p,kit.getItemStacks());}
+    public static boolean hasSpace(Player p,ItemStack... items) {
+        var inv=p.getInventory();var storage=java.util.Arrays.stream(inv.getStorageContents()).map(i -> i==null ? null : i.clone()).toArray(ItemStack[]::new);
+        ItemStack[] armor=java.util.Arrays.stream(inv.getArmorContents()).map(i -> i==null ? null : i.clone()).toArray(ItemStack[]::new);
+        if(items==null) return true;
+        for(ItemStack template:items) {
+            if(template==null || template.getType().isAir()) continue;
+            int amount=template.getAmount(),slot=armorSlot(template);
+            if(WkKit.getWkKit().getKitConfig().getBoolean("Default.AutoEquipment") && slot>=0 && (armor[slot]==null || armor[slot].getType().isAir())) {armor[slot]=template.clone();if(--amount==0) continue;}
+            int max=Math.min(inv.getMaxStackSize(),template.getMaxStackSize());
+            for(ItemStack current:storage) if(current!=null && current.isSimilar(template)) {int n=Math.min(amount,Math.max(0,max-current.getAmount()));current.setAmount(current.getAmount()+n);amount-=n;}
+            for(int i=0;i<storage.length && amount>0;i++) if(storage[i]==null || storage[i].getType().isAir()) {storage[i]=template.clone();int n=Math.min(amount,max);storage[i].setAmount(n);amount-=n;}
+            if(amount>0) return false;
+        }
+        return true;
+    }
+    private static int armorSlot(ItemStack item) {String type=item.getType().name();return type.endsWith("_BOOTS") ? 0 : type.endsWith("_LEGGINGS") ? 1 : type.endsWith("_CHESTPLATE") ? 2 : type.endsWith("_HELMET") ? 3 : -1;}
+
 	/**
 	 * 判断是否有足够的空间领取足够多数量的物品
 	 * @return
@@ -83,27 +78,16 @@ public class WKTool{
 	 * @param itemStack
 	 * @param player
 	 */
-	public static void addItem(ItemStack itemStack , Player player){
-		if (WkKit.getWkKit().getConfig().getBoolean("Default.AutoEquipment")){ // 自动穿戴开启
-			// 判断是否为护甲类型
-			if(itemStack.getType().toString().contains("HELMET") && player.getEquipment().getHelmet() == null){
-				player.getEquipment().setHelmet(itemStack);
-			}
-			else if (itemStack.getType().toString().contains("CHESTPLATE") && player.getEquipment().getChestplate() == null){
-				player.getEquipment().setChestplate(itemStack);
-			}
-			else if (itemStack.getType().toString().contains("LEGGINGS") && player.getEquipment().getLeggings() == null){
-				player.getEquipment().setLeggings(itemStack);
-			}
-			else if (itemStack.getType().toString().contains("BOOTS") && player.getEquipment().getBoots() == null){
-				player.getEquipment().setBoots(itemStack);
-			}else{
-				player.getInventory().setItem(player.getInventory().firstEmpty(),itemStack);//添加物品至背包
-			}
-		}else{//自动穿戴关闭,不自动穿戴.
-			player.getInventory().setItem(player.getInventory().firstEmpty(),itemStack);
-		}
-	}
+    public static void addItem(ItemStack template,Player p) {
+        if(template==null || template.getType().isAir()) return;
+        ItemStack item=template.clone();int slot=armorSlot(item);
+        var armor=p.getInventory().getArmorContents();
+        if(WkKit.getWkKit().getKitConfig().getBoolean("Default.AutoEquipment") && slot>=0 && (armor[slot]==null || armor[slot].getType().isAir())) {
+            armor[slot]=item.clone();armor[slot].setAmount(1);p.getInventory().setArmorContents(armor);item.setAmount(item.getAmount()-1);
+        }
+        if(item.getAmount()>0 && !p.getInventory().addItem(item).isEmpty()) throw new IllegalStateException("背包容量发生变化，保留未决凭据供核查");
+    }
+
 	public static void addItem(Player player,ItemStack...itemStack){
 		for (int i = 0;i<itemStack.length;i++){
 			addItem(itemStack[i],player);
@@ -147,13 +131,7 @@ public class WKTool{
 	 * @return
 	 */
     public static List<String> getPlayerNames() {
-    	List<String> players = new ArrayList<String>();
-    	for(OfflinePlayer offp : Bukkit.getOfflinePlayers()) {
-    		if(offp.getName() == null) {continue;}
-    		players.add(offp.getName());
-    	}
-    	
-    	return players;
+        return WkKit.getWkKit().backend()==null ? java.util.List.of() : WkKit.getWkKit().backend().knownPreview();
     }
 
 	/**
@@ -276,15 +254,8 @@ public class WKTool{
 	 * @return 和传入事件相关的inv容器标题
 	 */
 	public static String getEventInvTitle(InventoryEvent event) {
-		try {
-			Object view = event.getView();
-			Method getTitle = view.getClass().getMethod("getTitle");
-			getTitle.setAccessible(true);
-			return (String) getTitle.invoke(view);
-		} catch (NoSuchMethodException | InvocationTargetException | IllegalAccessException e) {
-			throw new RuntimeException(e);
-		}
-	}
+        return event.getView().getTitle();
+    }
 
 	/**
 	 * 问题修复：Found class org.bukkit.inventory.InventoryView, but interface was expected
@@ -294,15 +265,8 @@ public class WKTool{
 	 * @return 正在查看和改事件相关容器的玩家
 	 */
 	public static Player getEventInvPlayer(InventoryEvent event) {
-		try {
-			Object view = event.getView();
-			Method getPlayer = view.getClass().getMethod("getPlayer");
-			getPlayer.setAccessible(true);
-			return (Player) getPlayer.invoke(view);
-		} catch (NoSuchMethodException | InvocationTargetException | IllegalAccessException e) {
-			throw new RuntimeException(e);
-		}
-	}
+        return (Player) event.getView().getPlayer();
+    }
 	
 	/**
 	 * 获取完整服务器版本号（如1.21.1）
@@ -315,15 +279,8 @@ public class WKTool{
 
 	/** InventoryView changed from a class to an interface in newer Bukkit APIs. */
 	public static org.bukkit.inventory.Inventory getOpenTopInventory(Player player) {
-		try {
-			Object view = player.getOpenInventory();
-			Method method = view.getClass().getMethod("getTopInventory");
-			method.setAccessible(true);
-			return (org.bukkit.inventory.Inventory) method.invoke(view);
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Unable to read player's inventory view", e);
-		}
-	}
+        return player.getOpenInventory().getTopInventory();
+    }
 
 	/**
 	 * 比较两个版本号字符串

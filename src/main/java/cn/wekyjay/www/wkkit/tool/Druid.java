@@ -21,14 +21,15 @@ public class Druid {
 
     public Druid(String url, String userName, String userPassword, String driverClass, boolean sqlite){
 
+        try {Class.forName(driverClass);}catch(ClassNotFoundException e) {throw new IllegalStateException("缺少JDBC驱动",e);}
         druidDataSource=new DruidDataSource();
         druidDataSource.setUrl(url);
         druidDataSource.setDriverClassName(driverClass);
         druidDataSource.setUsername(userName);
         druidDataSource.setPassword(userPassword);
         //可选设置
-        druidDataSource.setMaxActive(sqlite ? 1 : 20);
-        druidDataSource.setInitialSize(sqlite ? 1 : 10);
+        druidDataSource.setMaxActive(sqlite ? 1 : 4);
+        druidDataSource.setInitialSize(1);
         druidDataSource.setMaxWait(5000);
         druidDataSource.setValidationQuery("SELECT 1");
         druidDataSource.setTestWhileIdle(true);
@@ -43,7 +44,7 @@ public class Druid {
 
         } catch (SQLException e) {
             //如果连接出现异常，则抛出一个运行时异常
-            throw new RuntimeException("连接池出现异常.");
+            throw new SQLException("连接池出现异常",e);
         }
     }
 

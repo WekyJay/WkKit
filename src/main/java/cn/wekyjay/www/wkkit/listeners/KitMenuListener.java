@@ -22,51 +22,57 @@ import static org.bukkit.event.inventory.InventoryAction.UNKNOWN;
 
 public class KitMenuListener implements Listener{
 
-	public static List<String> menutitles = new ArrayList<>();
-	@EventHandler(priority = EventPriority.HIGHEST)
-	public void onPlayerClick(InventoryClickEvent e) {
+    public static List<String> menutitles = new java.util.concurrent.CopyOnWriteArrayList<>();
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof MenuHolder)) return;
+        e.setCancelled(true);
+        if (e.getRawSlot()<0 || e.getRawSlot()>=e.getInventory().getSize()) return;
+        Player actor=(Player)e.getWhoClicked();
+        var top=e.getInventory();int slot=e.getRawSlot();var click=e.getClick();var action=e.getAction();
+        WkKit.getWkKit().forPlayer(actor,"gui:MenuHolder",() -> {
+            if(actor.getOpenInventory().getTopInventory()==top) handleClick(actor,top,slot,click,action);
+        });
+    }
+    private void handleClick(Player p,org.bukkit.inventory.Inventory top,int slot,org.bukkit.event.inventory.ClickType click,org.bukkit.event.inventory.InventoryAction action) {
 
-		if(e.getInventory().getHolder() instanceof MenuHolder) {
-			e.setCancelled(true);// 取消物品的拿取
-			if(e.getAction().equals(NOTHING) || e.getAction().equals(UNKNOWN)) {
-				return;
-			}
-			
-			Player p = Bukkit.getPlayer(e.getWhoClicked().getName());
-			//如果点击是空格子就取消事件
-			try {
-				if(ItemEditer.hasWkKitTag(e.getCurrentItem())) {
-					String kitname = ItemEditer.getWkKitTagValue(e.getCurrentItem());
-					Kit kit = Kit.getKit(kitname);
-					
-					// 如果是右键则预览礼包
-					if(e.getClick().isRightClick()) {
-						new KitInfo().getKitInfo(kitname, p);
-						return;
-					}
-					
-					// 尝试领取礼包
-					MenuHolder menuholder = (MenuHolder) e.getInventory().getHolder();
-					new KitGetter().getKit(kit, p, menuholder.getMenuname());
-				}
-			} catch(NullPointerException e1) {
-				return;
-			}
-			
-			//领取物品后是否关闭GUI
-			if(WkKit.getWkKit().getConfig().getBoolean("GUI.ClickClose")) {
-				p.closeInventory();
-			}else {
-				MenuHolder menuholder = (MenuHolder) e.getInventory().getHolder();
-				String menuname = menuholder.getMenuname();
-				// 使用任务延迟刷新菜单，确保数据已保存且客户端状态稳定
-				WkKit.runForPlayer(p, () -> {
-					if (p.isOnline()) {
-						new MenuOpenner().openMenu(menuname, p);
-					}
-				}, 1L);
-			}
-		}
-		
-	}
+
+        if(top.getHolder() instanceof MenuHolder) {
+
+            if(action.equals(NOTHING) || action.equals(UNKNOWN)) {
+                return;
+            }
+
+
+            //如果点击是空格子就取消事件
+            if(top.getItem(slot)==null) return;
+            {
+                if(ItemEditer.hasWkKitTag(top.getItem(slot))) {
+                    String kitname = ItemEditer.getWkKitTagValue(top.getItem(slot));
+                    Kit kit = Kit.getKit(kitname);if(kit==null) return;
+
+                    // 如果是右键则预览礼包
+                    if(click.isRightClick()) {
+                        new KitInfo().getKitInfo(kitname, p);
+                        return;
+                    }
+
+                    // 尝试领取礼包
+                    MenuHolder menuholder = (MenuHolder) top.getHolder();
+                    new KitGetter().getKit(kit, p, menuholder.getMenuname());
+                }
+            }
+
+            //领取物品后是否关闭GUI
+            if(WkKit.getWkKit().getKitConfig().getBoolean("GUI.ClickClose")) {
+                p.closeInventory();
+            }else {
+                MenuHolder menuholder = (MenuHolder) top.getHolder();
+                String menuname = menuholder.getMenuname();
+                // 使用任务延迟刷新菜单，确保数据已保存且客户端状态稳定
+                new MenuOpenner().openMenu(menuname,p);
+            }
+        }
+
+    }
 }

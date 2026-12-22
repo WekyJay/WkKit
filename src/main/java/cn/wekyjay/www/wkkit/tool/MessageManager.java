@@ -23,7 +23,7 @@ public class MessageManager {
      * @param text
      */
     public static void infoDeBug(String text) {
-        if (WkKit.getWkKit().getConfig().getBoolean("Setting.DeBug"))Bukkit.getConsoleSender().sendMessage("§e§l[DEBUG] §f" + ChatColor.translateAlternateColorCodes('&', text));
+        if (WkKit.getWkKit().getKitConfig().getBoolean("Setting.DeBug"))Bukkit.getConsoleSender().sendMessage("§e§l[DEBUG] §f" + ChatColor.translateAlternateColorCodes('&', text));
     }
 
     /**

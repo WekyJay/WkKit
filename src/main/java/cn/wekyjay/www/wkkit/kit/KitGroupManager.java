@@ -24,11 +24,11 @@ public class KitGroupManager{
 				YamlConfiguration config = new YamlConfiguration();
 				ConfigManager.getKitconfig().getFileList().add(virtualFile);
 				ConfigManager.getKitconfig().getFileConfigMap().put(virtualFile.getName(), config);
-				KitDataStore.putGroup(groupname);
+				if(city.jiujiu.tool.kit.TaskScheduler.onIO()) KitDataStore.putGroup(groupname);else city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> KitDataStore.putGroup(groupname));
 			}
 			return;
 		}
-		File file = new File(WkKit.getWkKit().getDataFolder().getAbsolutePath() + File.separator + "Kits" + File.separator + groupname + ".yml");
+		File file = new File(WkKit.getWkKit().getKitDataFolder().getAbsolutePath() + File.separator + "Kits" + File.separator + groupname + ".yml");
 		if(!file.exists()) {
 			try {
 				file.createNewFile();
@@ -93,23 +93,13 @@ public class KitGroupManager{
 	 * @param kit
 	 * @param GroupName
 	 */
-	public static void toGroup(Kit kit,String GroupName) {
-		String kitname = kit.getKitname();
-		ConfigurationSection cs =ConfigManager.getKitconfig().getConfigWithPath(kitname).getConfigurationSection(kitname);
-		Map<String, Object> m = cs.getValues(true);
-		String filename = ConfigManager.getKitconfig().getContainsFilename(kitname);
-		cs.getParent().set(kitname, null);
-		try {
-			ConfigManager.getKitconfig().save(filename);
-			ConfigManager.getKitconfig().getFileConfigMap().get(GroupName + ".yml").createSection(kitname, m);
-			ConfigManager.getKitconfig().save(GroupName + ".yml");
-		} catch (IOException e) {
-			// TODO Auto-generated catch block
-			ExceptionHandler.handle("未知操作", e);
-		}
-		
-	}
-	
+    public static void toGroup(Kit kit,String group) {
+        city.jiujiu.tool.kit.TaskScheduler.requireIO();
+        if(kit==null || !contains(group)) throw new IllegalArgumentException("礼包或目标组不存在");
+        var yaml=new YamlConfiguration();yaml.createSection(kit.getKitname(),kit.getConfigurationSection().getValues(true));
+        KitDataStore.putKit(kit.getKitname(),group,yaml.saveToString());
+    }
+
 	/**
 	 * 给定的礼包获取所在的礼包组
 	 * @param kit

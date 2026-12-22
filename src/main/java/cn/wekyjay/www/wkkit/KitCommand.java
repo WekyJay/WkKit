@@ -33,7 +33,7 @@ public class KitCommand implements CommandExecutor{
 		/*指令帮助中心*/
 		try {
 			if(args.length <= 0 && sender.isOp() || args[0].equalsIgnoreCase("help") && sender.isOp()){
-				sender.sendMessage("§a━━━━━━━━━━━━ WkKit Command ━━━━━━━━━━━━");
+				sender.sendMessage(LangConfigLoader.getString("HELP_TITLE"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.PS"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.help"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.edit"));
@@ -61,7 +61,7 @@ public class KitCommand implements CommandExecutor{
 				return true;
 			}
 			else if(!sender.isOp() && args[0].equalsIgnoreCase("help")){
-				sender.sendMessage("§a━━━━━━━━━━━━ WkKit Command ━━━━━━━━━━━━");
+				sender.sendMessage(LangConfigLoader.getString("HELP_TITLE"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.mail"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.open"));
 				sender.sendMessage(LangConfigLoader.getString("Commands.get"));
@@ -167,7 +167,7 @@ public class KitCommand implements CommandExecutor{
 		
 		/** 礼包编辑 **/
 		if(args[0].equalsIgnoreCase("edit") && sender.isOp()) {
-			Player p = (Player)sender;
+			if(!(sender instanceof Player p)) {sender.sendMessage("请在游戏内执行编辑命令");return true;}
 			if(args.length > 1){
 				if(Kit.getKitNames().contains(args[1])){
 					p.openInventory(new EditKit().editKit(args[1]));
@@ -187,7 +187,7 @@ public class KitCommand implements CommandExecutor{
 		}
 
 		/* 玩家模拟菜单领取指令 */
-		if(wk.getConfig().getBoolean("Setting.UseCommandGet") && args.length >= 2 && args[0].equalsIgnoreCase("get") && sender instanceof Player && sender.hasPermission("wkkit.get")) {
+		if(wk.getKitConfig().getBoolean("Setting.UseCommandGet") && args.length >= 2 && args[0].equalsIgnoreCase("get") && sender instanceof Player && sender.hasPermission("wkkit.get")) {
 			String kitName = args[1];
 			Player p = (Player)sender;
 			Kit kit = Kit.getKit(kitName);
@@ -216,16 +216,7 @@ public class KitCommand implements CommandExecutor{
 //			EditPlayer.selectPlayerGUI((Player)sender);
 //		}
 		
-		/*插件更新命令*/
-		if (args[0].equalsIgnoreCase("update") && sender.isOp()) {
-			if (cn.wekyjay.www.wkkit.tool.ChackPluginVersion.isNeedUpdate()) {
-				cn.wekyjay.www.wkkit.tool.ChackPluginVersion.doUpdate();
-			} else {
-				sender.sendMessage(cn.wekyjay.www.wkkit.config.LangConfigLoader.getStringWithPrefix("PLUGIN_CHACKUPDATE_NOTNEED", ChatColor.YELLOW));
-			}
-			return true;
-		}
-		
+		if (args[0].equalsIgnoreCase("update")) { sender.sendMessage("§e集成版随 JiuJiuTool 更新，请勿安装独立 WkKit 覆盖本插件。"); return true; }
 		/*到底了*/
 		return true;
 	}

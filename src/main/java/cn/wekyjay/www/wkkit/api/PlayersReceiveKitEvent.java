@@ -1,6 +1,6 @@
 package cn.wekyjay.www.wkkit.api;
 
-import cn.handyplus.lib.adapter.PlayerSchedulerUtil;
+import city.jiujiu.tool.kit.PlayerCommands;
 import cn.wekyjay.www.wkkit.kit.Kit;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;

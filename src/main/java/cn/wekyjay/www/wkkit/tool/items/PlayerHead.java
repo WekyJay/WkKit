@@ -1,8 +1,8 @@
 package cn.wekyjay.www.wkkit.tool.items;
 
 import cn.wekyjay.www.wkkit.tool.WKTool;
-import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;

@@ -14,9 +14,9 @@ import cn.wekyjay.www.wkkit.tool.ItemEditer;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
 import cn.wekyjay.www.wkkit.tool.WKTool;
 import cn.wekyjay.www.wkkit.util.ExceptionHandler;
-import de.tr7zw.changeme.nbtapi.NBT;
-import de.tr7zw.changeme.nbtapi.NbtApiException;
-import de.tr7zw.changeme.nbtapi.iface.ReadWriteNBT;
+import city.jiujiu.tool.internal.nbtapi.NBT;
+import city.jiujiu.tool.internal.nbtapi.NbtApiException;
+import city.jiujiu.tool.internal.nbtapi.iface.ReadWriteNBT;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.InventoryType;
@@ -30,8 +30,8 @@ import java.util.List;
 import java.util.Map;
 
 public class MenuManager {
-	private static Map<String,Menu> menus = new HashMap<>();
-	private static Map<String,Inventory> invs = new HashMap<>();
+	private static Map<String,Menu> menus = new java.util.concurrent.ConcurrentHashMap<>();
+	private static Map<String,Inventory> invs = new java.util.concurrent.ConcurrentHashMap<>();
 	
 	public static Map<String, Inventory> getInvs() {
 		return invs;
@@ -43,7 +43,7 @@ public class MenuManager {
 		String menuname = menu.getMenuName();
 		String menutitle = menu.getMenuTitle();
 		int menusize = menu.getSize();
-		if(menu.getSize() < 0 && menu.getSize() > 6) {
+		if(menu.getSize() < 1 || menu.getSize() > 6) {
 			menusize = 1;
 		}
 		menus.put(menuname, menu);
@@ -59,7 +59,7 @@ public class MenuManager {
 		for(String slotname : slotlist) {
 			if(Kit.getKit(slotname) == null) {//如果不是礼包
 				String id = null,name = null;
-				List<String> lore = new ArrayList<>();
+				List<String> lore = new java.util.concurrent.CopyOnWriteArrayList<>();
 				ItemStack item = null;
 				int customModelData = 0;
 				if(MenuConfigLoader.contains(menuname + ".Slots." + slotname + ".id") && MenuConfigLoader.getString(menuname + ".Slots." + slotname + ".id") != null) {id = MenuConfigLoader.getString(menuname + ".Slots." + slotname + ".id");}
@@ -69,7 +69,7 @@ public class MenuManager {
 				if(id != null && name != null) {
 					// 如果是空气就另外操作
 					if(id.equalsIgnoreCase("AIR") || id.equalsIgnoreCase("NONE")) {
-						item = new ItemStack(Material.getMaterial(WkKit.getWkKit().getConfig().getString("Default.Icon")));
+						item = new ItemStack(Material.getMaterial(WkKit.getWkKit().getKitConfig().getString("Default.Icon")));
 						item = new ItemEditer(item).setDisplayName("AIR").getItemStack();
 						List<Integer> slotnum = WKTool.getSlotNum(menuname + ".Slots." + slotname + ".slot");
 						for(int num : slotnum) {
@@ -88,7 +88,7 @@ public class MenuManager {
 						}
 						// 如果item为null则默认设置
 						if(item == null || item.getAmount() == 0) {
-							item = new ItemStack(Material.getMaterial(WkKit.getWkKit().getConfig().getString("Default.Icon")));
+							item = new ItemStack(Material.getMaterial(WkKit.getWkKit().getKitConfig().getString("Default.Icon")));
 						}
 						ItemMeta meta = item.getItemMeta();
 						meta.setDisplayName(name);
@@ -132,7 +132,7 @@ public class MenuManager {
 	 * @return
 	 */
 	public static List<String> getSlotOfKit(String menuname){
-		List<String> kitlist = new ArrayList<>();
+		List<String> kitlist = new java.util.concurrent.CopyOnWriteArrayList<>();
 		for(String slotname : menus.get(menuname).slots) {
 			if(Kit.getKit(slotname) != null) {
 				kitlist.add(slotname);

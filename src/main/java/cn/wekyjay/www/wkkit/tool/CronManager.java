@@ -36,7 +36,7 @@ public class CronManager {
 		//获取下次执行的时间
 		Optional<ZonedDateTime> nextExecution = executionTime.nextExecution(now);
 		//转成Date类
-        return Date.from(nextExecution.get().toInstant());
+        return Date.from(nextExecution.orElseThrow(() -> new IllegalArgumentException("Cron没有未来执行时间")).toInstant());
 	}
 	
 	/**
@@ -60,7 +60,7 @@ public class CronManager {
 		//获取下次执行的时间
 		Optional<ZonedDateTime> nextExecution = executionTime.nextExecution(ztime);
 		//转成Date类
-		Date date = Date.from(nextExecution.get().toInstant());
+		Date date = Date.from(nextExecution.orElseThrow(() -> new IllegalArgumentException("Cron没有未来执行时间")).toInstant());
 		return date;
 	}
 	
@@ -89,7 +89,7 @@ public class CronManager {
 		list.add(newcalc.get(Calendar.SECOND));
 		
 		//为时间差加上单位
-		String lang = WkKit.getWkKit().getConfig().getString("Setting.Language");
+		String lang = WkKit.getWkKit().getKitConfig().getString("Setting.Language");
 		List<String> slist = new ArrayList<String>();
 		if(!lang.equals("zh_CN")) {
 			slist.add(list.get(0) + "Y");

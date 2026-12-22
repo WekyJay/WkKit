@@ -1,0 +1,18 @@
+# 临时原版GUI已获用户同意；后续CE皮肤另行预览确认。
+JiuJiuKitTest:
+  Title: '§8啾啾礼包 §7· §6测试中心'
+  Type: CHEST
+  Size: 3
+  Slots:
+    jj_test_once:
+      slot: 10
+    jj_test_delay:
+      slot: 11
+    jj_test_three:
+      slot: 12
+    jj_test_permission:
+      slot: 14
+    jj_test_cron:
+      slot: 15
+    jj_test_wait:
+      slot: 16

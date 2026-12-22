@@ -30,15 +30,10 @@ public class KitRefresh {
 	 * 立刻刷新一个礼包
 	 * @param kit 礼包
 	 */
-	public static void refreshNow(Kit kit) {
-		String kitname = kit.getKitname();
-		OfflinePlayer[] playerlist = Bukkit.getOfflinePlayers();
-		for(OfflinePlayer player : playerlist) {
-			String playername = player.getName();
-			// 有礼包数据的就刷新领取状态
-			if(WkKit.getPlayerData().contain_Kit(playername, kitname)) {
-				WkKit.getPlayerData().setKitData(playername, kitname, "true");
-			}
-		}
-	}
+    public static void refreshNow(Kit kit) {
+        String name=kit.getKitname();city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> {
+            try(var c=cn.wekyjay.www.wkkit.WkKit.getWkKit().operationStore().connection();var q=c.prepareStatement("UPDATE "+cn.wekyjay.www.wkkit.mysql.MySQLManager.getTablePrefix()+"player SET data='true' WHERE kitname=?")) {q.setString(1,name);q.executeUpdate();}
+            catch(java.sql.SQLException e) {throw new IllegalStateException("礼包刷新未完成",e);}
+        });
+    }
 }
