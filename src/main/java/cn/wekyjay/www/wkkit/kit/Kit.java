@@ -39,6 +39,13 @@ public class Kit {
     private volatile java.time.Instant claimUntil;
     private volatile boolean auditIp;
     public boolean claimExpired() { return city.jiujiu.tool.kit.ClaimWindow.expired(claimUntil,java.time.Instant.now()); }
+    public java.time.Instant claimUntil() { return claimUntil; }
+
+    public void applyClaimUntil(java.time.Instant deadline) {
+        ConfigManager.getKitconfig().set(kitname + ".ClaimUntil", deadline.toString());
+        claimUntil = deadline;
+    }
+
     public boolean auditIp() { return auditIp; }
     /**
      * 下次礼包刷新的时间

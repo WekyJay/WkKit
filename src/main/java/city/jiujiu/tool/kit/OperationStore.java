@@ -127,6 +127,45 @@ public final class OperationStore {
             } catch(Exception e) { c.rollback(); throw e; }
         }
     }
+    /** One transaction for the deadline, player allowance and UUID eligibility. */
+    public java.time.Instant reopenCompensation(java.time.Instant expected, java.time.Instant now) throws Exception {
+        String id = Compensation.ID;
+        var end = now.plus(java.time.Duration.ofDays(3));
+        try (Connection c = connection()) {
+            c.setAutoCommit(false);
+            try {
+                String previous;
+                try (var query = c.prepareStatement("SELECT config FROM " + prefix + "kit WHERE kitname=?")) {
+                    query.setString(1, id);
+                    try (var rows = query.executeQuery()) {
+                        if (!rows.next()) throw new SQLException("补偿礼包不存在");
+                        previous = rows.getString(1);
+                    }
+                }
+                var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+                yaml.loadFromString(previous);
+                var section = yaml.getConfigurationSection(id);
+                if (section == null || !section.getBoolean("AuditIP") || section.getInt("Times") != 1
+                        || section.getBoolean("NoRefreshFirst")
+                        || !expected.equals(ClaimWindow.parse(section.getString("ClaimUntil")))) {
+                    throw new SQLException("补偿定义已变化，请重新核对");
+                }
+                section.set("ClaimUntil", end.toString());
+                int written = update(c, "UPDATE " + prefix + "kit SET config=? WHERE kitname=? AND config=?",
+                        yaml.saveToString(), id, previous);
+                if (written != 1) throw new SQLException("补偿已被其他管理员更新");
+                update(c, "UPDATE " + prefix + "player SET data='true', time=1 WHERE kitname=?", id);
+                // Keep attempts and disputed receipts blocking. Historical successes remain auditable.
+                update(c, "UPDATE " + prefix + "claim_audit SET status='previous_claim' WHERE kit=? AND status='claimed'", id);
+                c.commit();
+                return end;
+            } catch (Exception error) {
+                c.rollback();
+                throw error;
+            }
+        }
+    }
+
     private static int update(Connection c,String sql,Object...args) throws SQLException {
         try(PreparedStatement p=c.prepareStatement(sql)) { for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]); return p.executeUpdate(); }
     }

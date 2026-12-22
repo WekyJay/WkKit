@@ -98,7 +98,17 @@ public final class BackendCommands {
                             testSnapshots.setKitTime(testState.player,kit.getKitname(),0);testSnapshots.setKitData(testState.player,kit.getKitname(),"true");
                             if(testSnapshots.getKitTime(testState.player,kit.getKitname())!=0) throw new IllegalStateException("刷新时间覆盖已用完次数");testSnapshots.clear();
                             var wrapper=kit.getKitItem();if(!kit.getKitname().equals(cn.wekyjay.www.wkkit.tool.ItemEditer.getWkKitTagValue(wrapper))) throw new IllegalStateException("实体礼包标签错误");
-                            new cn.wekyjay.www.wkkit.edit.EditKit().editKit(kit.getKitname());new cn.wekyjay.www.wkkit.edit.EditKit().editKitItem(kit.getKitname());
+                            var editor = new cn.wekyjay.www.wkkit.edit.EditKit();
+                            var page = editor.editKit(kit.getKitname());
+                            editor.editKitItem(kit.getKitname());
+                            if (Compensation.ID.equals(kit.getKitname())) {
+                                var button = page.getItem(40);
+                                if (button == null || button.getType() != org.bukkit.Material.CLOCK
+                                        || !Compensation.ID.equals(cn.wekyjay.www.wkkit.tool.ItemEditer.getWkKitTagValue(page.getItem(1)))) {
+                                    throw new IllegalStateException("补偿重领按钮或礼包绑定错误");
+                                }
+                                tell(sender, "§a补偿重领按钮已核对，当前截止（北京时间）" + Compensation.format(kit.claimUntil()));
+                            }
                             for(var item:kit.getItemStacks()) {if(item==null || item.getType().isAir()) throw new IllegalStateException("礼包含无效物品："+kit.getKitname());var copy=org.bukkit.inventory.ItemStack.deserializeBytes(item.serializeAsBytes());if(!copy.equals(item)) throw new IllegalStateException("物品元数据序列化不一致");items++;}
                             tell(sender,"§7检查 "+kit.getKitname()+"："+Arrays.stream(kit.getItemStacks()).map(i -> i.getType()+"x"+i.getAmount()).toList());
                         }
@@ -237,6 +247,30 @@ public final class BackendCommands {
             } finally { cdkPending.remove(id); }
         })) cdkPending.remove(id);
     }
+    public void reopenCompensation(Player player, Instant expected) {
+        if (!player.isOp() || !plugin.kitReady() || plugin.reloading()) return;
+        String operator = player.getName();
+        maintenance(player, () -> {
+            Kit kit = Kit.getKit(Compensation.ID);
+            if (kit == null || !expected.equals(kit.claimUntil())) {
+                tell(player, "§e补偿轮次已更新，请重新打开管理页。");
+                return;
+            }
+            Instant end = store.reopenCompensation(expected, Instant.now());
+            kit.applyClaimUntil(end);
+            ((PlayerSnapshot) WkKit.getPlayerData()).clear();
+            plugin.getLogger().info(operator + " 刷新 " + Compensation.ID + "，原截止 " + expected + "，新截止 " + end);
+            TaskScheduler.player(player, () -> {
+                player.sendMessage("§a补偿已刷新，每人可领一次。北京时间 §e" + Compensation.format(end) + " §a截止。");
+                var top = player.getOpenInventory().getTopInventory();
+                if (top.getHolder() instanceof cn.wekyjay.www.wkkit.invholder.EditKitHolder
+                        && Compensation.ID.equals(cn.wekyjay.www.wkkit.tool.ItemEditer.getWkKitTagValue(top.getItem(1)))) {
+                    top.setItem(40, Compensation.button(kit, false));
+                }
+            }, 1);
+        });
+    }
+
     private void maintenance(CommandSender sender,Checked work) {
         if(!plugin.operations().pause()) {tell(sender,"§e仍有领取或维护操作，请稍后重试。");return;}
         if(!async(sender,() -> {try {work.run();}finally {plugin.operations().resume();}})) plugin.operations().resume();

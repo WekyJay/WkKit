@@ -2,6 +2,7 @@ package cn.wekyjay.www.wkkit.edit;
 
 import cn.wekyjay.www.wkkit.WkKit;
 import city.jiujiu.tool.kit.TaskScheduler;
+import city.jiujiu.tool.kit.Compensation;
 import cn.wekyjay.www.wkkit.config.LangConfigLoader;
 import cn.wekyjay.www.wkkit.edit.prompt.KitDeletePrompt;
 import cn.wekyjay.www.wkkit.edit.prompt.KitFlagPrompt;
@@ -378,6 +379,9 @@ public class EditKit implements Listener {
                 kitinv.setItem(i, is);
             }
         }
+        if (Compensation.ID.equals(kitname)) {
+            kitinv.setItem(40, Compensation.button(kit, false));
+        }
         // 添加flag
         int hascount = 0;
         int noncount = 0;
@@ -522,6 +526,10 @@ public class EditKit implements Listener {
         if(e.getInventory().getHolder() instanceof EditKitHolder) {
             e.setCancelled(true);
             if(e.getAction().equals(NOTHING) || e.getAction().equals(UNKNOWN)) return;
+            if (e.getRawSlot() == 40 && Compensation.ID.equals(ItemEditer.getWkKitTagValue(e.getInventory().getItem(1)))) {
+                Compensation.click((Player) e.getWhoClicked(), e.getInventory(), e.getClick());
+                return;
+            }
             if( ItemEditer.hasWkKitTag(e.getCurrentItem()) && e.getClick().equals(ClickType.LEFT)) {
                 String kitName = ItemEditer.getWkKitTagValue(e.getInventory().getItem(1));
                 if (kitName != null) {

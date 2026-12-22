@@ -18,6 +18,80 @@ class OperationStoreTest {
  }
  void sql(String sql) throws Exception {try(var c=store.connection();var s=c.createStatement()) {s.executeUpdate(sql);}}
  int number(String sql) throws Exception {try(var c=store.connection();var s=c.createStatement();var r=s.executeQuery(sql)) {return r.next() ? r.getInt(1) : 0;}}
+ private final java.time.Instant oldEnd = java.time.Instant.parse("2026-12-10T16:00:00Z");
+ private final java.time.Instant start = java.time.Instant.parse("2026-12-23T14:12:34.567Z");
+
+ private void compensationFixture() throws Exception {
+    sql("CREATE TABLE test_kit(kitname TEXT PRIMARY KEY,config TEXT NOT NULL)");
+    var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+    var section = yaml.createSection(Compensation.ID);
+    section.set("ClaimUntil", oldEnd.toString());
+    section.set("Times", 1);
+    section.set("AuditIP", true);
+    section.set("Item", List.of("edited reward", "second reward"));
+    try (var c = store.connection(); var p = c.prepareStatement("INSERT INTO test_kit VALUES(?,?)")) {
+        p.setString(1, Compensation.ID);
+        p.setString(2, yaml.saveToString());
+        p.executeUpdate();
+    }
+    sql("INSERT INTO test_player VALUES ('Alice','Maintenance20261208','false',0),('Alice','other','false',0)");
+    sql("INSERT INTO test_claim_audit VALUES ('old','Maintenance20261208','alice','Alice','ip',1,'claimed')," +
+        "('disputed','Maintenance20261208','bob','Bob','ip',1,'review'),('pending','Maintenance20261208','eve','Eve','ip',1,'attempt')," +
+        "('elsewhere','other','alice','Alice','ip',1,'claimed')");
+ }
+
+ @Test void reopenResetsOnlyThisKitAndRetainsEditedItemsAcrossRestart() throws Exception {
+    compensationFixture();
+    var end = store.reopenCompensation(oldEnd, start);
+    assertEquals(start.plusSeconds(259200), end);
+    assertFalse(ClaimWindow.expired(end, end.minusNanos(1)));
+    assertTrue(ClaimWindow.expired(end, end));
+    var afterRestart = new OperationStore("test_", () -> DriverManager.getConnection(url));
+    var stored = new org.bukkit.configuration.file.YamlConfiguration();
+    try (var c = afterRestart.connection(); var s = c.createStatement(); var r = s.executeQuery("SELECT config FROM test_kit")) {
+        assertTrue(r.next());
+        stored.loadFromString(r.getString(1));
+    }
+    var section = stored.getConfigurationSection(Compensation.ID);
+    assertEquals(end, ClaimWindow.parse(section.getString("ClaimUntil")));
+    assertEquals(List.of("edited reward", "second reward"), section.getStringList("Item"));
+    assertEquals(new PlayerSnapshot.Claim("true",1), afterRestart.read("Alice").claims.get(Compensation.ID));
+    assertEquals(new PlayerSnapshot.Claim("false",0), afterRestart.read("Alice").claims.get("other"));
+    assertEquals(1, number("SELECT COUNT(*) FROM test_claim_audit WHERE kit='other' AND status='claimed'"));
+    assertEquals(2, number("SELECT COUNT(*) FROM test_claim_audit WHERE status IN ('review','attempt')"));
+    new cn.wekyjay.www.wkkit.kit.Kit(Compensation.ID,"Gift","CHEST",null,section);
+    try {
+        var first = afterRestart.prepare("Alice","claim:" + Compensation.ID,"alice","ip");
+        assertEquals(1,first.state().claims.get(Compensation.ID).times());
+        var snapshots = new PlayerSnapshot();
+        snapshots.install(first.state());
+        snapshots.setKitToFile("Alice",Compensation.ID,"false",0);
+        afterRestart.finish(first,first.state().changes(),true);
+        assertThrows(SQLException.class, () -> afterRestart.reopenCompensation(oldEnd,start.plusSeconds(10)));
+        var repeat = afterRestart.prepare("Renamed","claim:" + Compensation.ID,"alice","ip");
+        assertEquals(0,repeat.state().claims.get(Compensation.ID).times());
+        afterRestart.finish(repeat,repeat.state().changes(),true);
+        var review = afterRestart.prepare("RenamedBob","view","bob","ip");
+        assertEquals(0,review.state().claims.get(Compensation.ID).times());
+        afterRestart.finish(review,review.state().changes(),true);
+        assertEquals(end.plusSeconds(60),afterRestart.reopenCompensation(end,start.plusSeconds(60)));
+        assertEquals(1,afterRestart.read("Alice").claims.get(Compensation.ID).times());
+        assertEquals(2,number("SELECT COUNT(*) FROM test_claim_audit WHERE status='previous_claim'"));
+    } finally {
+        cn.wekyjay.www.wkkit.kit.Kit.getKits().removeIf(k -> k.getKitname().equals(Compensation.ID));
+    }
+ }
+
+ @Test void failedReopenRollsBackAllThreeWritesAndCanRetry() throws Exception {
+    compensationFixture();
+    sql("CREATE TRIGGER fail_refresh BEFORE UPDATE ON test_claim_audit BEGIN SELECT RAISE(ABORT,'failed'); END");
+    assertThrows(SQLException.class, () -> store.reopenCompensation(oldEnd,start));
+    assertEquals(0,store.read("Alice").claims.get(Compensation.ID).times());
+    assertEquals(1,number("SELECT COUNT(*) FROM test_claim_audit WHERE receipt='old' AND status='claimed'"));
+    sql("DROP TRIGGER fail_refresh");
+    assertEquals(start.plusSeconds(259200),store.reopenCompensation(oldEnd,start));
+ }
+
  @Test void snapshotTimestampPreservesRemainingTimes() throws Exception {
     sql("INSERT INTO test_player VALUES ('Alice','daily','true',2)");var op=store.prepare("Alice","get");var data=new PlayerSnapshot();data.install(op.state());data.setKitData("Alice","daily","2030-01-01 00:00:00");store.finish(op,op.state().changes(),true);
     assertEquals(2,number("SELECT time FROM test_player WHERE player='Alice'"));

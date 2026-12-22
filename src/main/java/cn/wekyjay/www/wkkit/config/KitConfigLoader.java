@@ -352,7 +352,23 @@ public class KitConfigLoader{
         if(isDatabaseMode()) {
             List<KitRecord> rows=getKitRows(file,config);
             if(city.jiujiu.tool.kit.TaskScheduler.onIO()) KitDataStore.saveGroup(name,rows);
-            else city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> KitDataStore.saveGroup(name,rows));
+            else city.jiujiu.tool.kit.TaskScheduler.runTaskAsynchronously(() -> {
+                // A queued editor save can have captured the previous round before the IO transaction.
+                for (KitRecord row : rows) {
+                    if (!city.jiujiu.tool.kit.Compensation.ID.equals(row.getKitname())) continue;
+                    Kit current = Kit.getKit(row.getKitname());
+                    if (current == null || current.claimUntil() == null) continue;
+                    var snapshot = new YamlConfiguration();
+                    try {
+                        snapshot.loadFromString(row.getConfig());
+                    } catch (org.bukkit.configuration.InvalidConfigurationException error) {
+                        throw new IllegalStateException("补偿配置无法解析", error);
+                    }
+                    snapshot.set(row.getKitname() + ".ClaimUntil", current.claimUntil().toString());
+                    row.setConfig(snapshot.saveToString());
+                }
+                KitDataStore.saveGroup(name, rows);
+            });
         } else cn.wekyjay.www.wkkit.data.YamlSaveQueue.schedule(config,new File(WkKit.kitFile,filename));
     }
 }
